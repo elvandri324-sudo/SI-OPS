@@ -121,15 +121,24 @@ class LocalDB {
             }
           }
 
-          // Ensure every OPS profile has armadaDefault populated
+          // Ensure every OPS profile has armadaDefault & Ouw anorganik karung default (3.4 kg) populated
           if (parsed.opsList && Array.isArray(parsed.opsList)) {
-            parsed.opsList = parsed.opsList.map((o: OPSProfile) => ({
-              ...o,
-              armadaDefault:
-                !o.armadaDefault || o.armadaDefault.trim().toLowerCase() === 'gerobak dan sepeda motor'
-                  ? getDefaultArmadaOPS(o)
-                  : o.armadaDefault,
-            }));
+            parsed.opsList = parsed.opsList.map((o: OPSProfile) => {
+              const isOuw =
+                o.id === 'ops-ouw' ||
+                (o.kode || '').toUpperCase().includes('OUW') ||
+                (o.nama || '').toLowerCase().includes('ouw');
+              return {
+                ...o,
+                armadaDefault:
+                  !o.armadaDefault || o.armadaDefault.trim().toLowerCase() === 'gerobak dan sepeda motor'
+                    ? getDefaultArmadaOPS(o)
+                    : o.armadaDefault,
+                ...(isOuw && (!o.beratRataKarungAnorganikDefault || o.beratRataKarungAnorganikDefault === 12)
+                  ? { beratRataKarungAnorganikDefault: 3.4 }
+                  : {}),
+              };
+            });
           }
 
           // Filter out legacy built-in sample demo accounts
@@ -1342,13 +1351,22 @@ class LocalDB {
         (this.state as any)[key] = items;
         this.syncAllIuranMatriksKeKas(2026);
       } else if (key === 'opsList') {
-        this.state.opsList = (items as OPSProfile[]).map(o => ({
-          ...o,
-          armadaDefault:
-            !o.armadaDefault || o.armadaDefault.trim().toLowerCase() === 'gerobak dan sepeda motor'
-              ? getDefaultArmadaOPS(o)
-              : o.armadaDefault,
-        }));
+        this.state.opsList = (items as OPSProfile[]).map(o => {
+          const isOuw =
+            o.id === 'ops-ouw' ||
+            (o.kode || '').toUpperCase().includes('OUW') ||
+            (o.nama || '').toLowerCase().includes('ouw');
+          return {
+            ...o,
+            armadaDefault:
+              !o.armadaDefault || o.armadaDefault.trim().toLowerCase() === 'gerobak dan sepeda motor'
+                ? getDefaultArmadaOPS(o)
+                : o.armadaDefault,
+            ...(isOuw && (!o.beratRataKarungAnorganikDefault || o.beratRataKarungAnorganikDefault === 12)
+              ? { beratRataKarungAnorganikDefault: 3.4 }
+              : {}),
+          };
+        });
       } else {
         (this.state as any)[key] = items;
       }

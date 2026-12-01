@@ -106,7 +106,7 @@ export const INITIAL_OPS_LIST: OPSProfile[] = [
     metodeUkurDefault: 'bak',
     beratRataKarungCampurDefault: 20,
     beratRataKarungOrganikDefault: 25,
-    beratRataKarungAnorganikDefault: 12,
+    beratRataKarungAnorganikDefault: 3.4,
     tarifDefault: 20000,
   },
   {

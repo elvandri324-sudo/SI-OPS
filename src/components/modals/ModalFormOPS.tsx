@@ -394,8 +394,8 @@ export const ModalFormOPS: React.FC<Props> = ({
                   <div className="relative">
                     <input
                       type="number"
-                      step="0.5"
-                      min="1"
+                      step="any"
+                      min="0.1"
                       value={beratRataKarungCampurDefault}
                       onChange={e => setBeratRataKarungCampurDefault(Number(e.target.value))}
                       className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono pr-7"
@@ -408,8 +408,8 @@ export const ModalFormOPS: React.FC<Props> = ({
                   <div className="relative">
                     <input
                       type="number"
-                      step="0.5"
-                      min="1"
+                      step="any"
+                      min="0.1"
                       value={beratRataKarungOrganikDefault}
                       onChange={e => setBeratRataKarungOrganikDefault(Number(e.target.value))}
                       className="w-full px-2.5 py-1.5 border border-emerald-300 rounded-md font-mono text-emerald-900 pr-7"
@@ -422,8 +422,8 @@ export const ModalFormOPS: React.FC<Props> = ({
                   <div className="relative">
                     <input
                       type="number"
-                      step="0.5"
-                      min="1"
+                      step="any"
+                      min="0.1"
                       value={beratRataKarungAnorganikDefault}
                       onChange={e => setBeratRataKarungAnorganikDefault(Number(e.target.value))}
                       className="w-full px-2.5 py-1.5 border border-amber-300 rounded-md font-mono text-amber-900 pr-7"

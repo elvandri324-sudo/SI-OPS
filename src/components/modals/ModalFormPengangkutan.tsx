@@ -92,6 +92,22 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
   const [metodeAnorganik, setMetodeAnorganik] = useState<'bak' | 'karung'>('bak');
   const [karungAnorganikOuw, setKarungAnorganikOuw] = useState<number>(0);
 
+  const isOuwOps = (ops?: OPSProfile) =>
+    Boolean(
+      ops &&
+        ((ops.nama || '').toLowerCase().includes('ouw') ||
+          (ops.kode || '').toUpperCase().includes('OUW') ||
+          (ops.id || '').toLowerCase().includes('ouw'))
+    );
+
+  const getDefaultAnorgKarungKg = (ops?: OPSProfile) => {
+    if (isOuwOps(ops)) {
+      const val = ops?.beratRataKarungAnorganikDefault;
+      return !val || val === 12 ? 3.4 : val;
+    }
+    return ops?.beratRataKarungAnorganikDefault || 12;
+  };
+
   // Deteksi khusus OPS Pulau Rhun & OPS Ouw
   const currentSelectedOps =
     activeOPS.id !== 'all' ? activeOPS : (opsList.find(o => o.id === selectedOPSId) || activeOPS);
@@ -102,13 +118,7 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
     (activeOPS.nama || '').toLowerCase().includes('rhun') ||
     (activeOPS.kode || '').toUpperCase().includes('PR');
 
-  const isOuw =
-    (currentSelectedOps.nama || '').toLowerCase().includes('ouw') ||
-    (currentSelectedOps.kode || '').toUpperCase().includes('OUW') ||
-    (currentSelectedOps.id || '').toLowerCase().includes('ouw') ||
-    (activeOPS.nama || '').toLowerCase().includes('ouw') ||
-    (activeOPS.kode || '').toUpperCase().includes('OUW') ||
-    (activeOPS.id || '').toLowerCase().includes('ouw');
+  const isOuw = isOuwOps(currentSelectedOps) || isOuwOps(activeOPS);
 
   useEffect(() => {
     const targetOpsId = editingItem
@@ -153,7 +163,9 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
         setKarungOrganik(editingItem.karungOrganik || 0);
         setBeratRataKarungOrganik(editingItem.beratRataKarungOrganik || activeOPS.beratRataKarungOrganikDefault || 25);
         setKarungAnorganik(editingItem.karungAnorganik || 0);
-        setBeratRataKarungAnorganik(editingItem.beratRataKarungAnorganik || activeOPS.beratRataKarungAnorganikDefault || 12);
+        setBeratRataKarungAnorganik(
+          editingItem.beratRataKarungAnorganik || getDefaultAnorgKarungKg(itemOps)
+        );
 
         // Khusus OPS Ouw metode anorganik
         const isItemAnorgKarung =
@@ -163,28 +175,35 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
         setKarungAnorganikOuw(editingItem.karungAnorganik || 0);
       }
     } else {
+      const targetOpsObj =
+        activeOPS.id !== 'all' ? activeOPS : (opsList.find(o => o.id === targetOpsId) || activeOPS);
+      const targetIsRhun =
+        (targetOpsObj.nama || '').toLowerCase().includes('rhun') ||
+        (targetOpsObj.kode || '').toUpperCase().includes('PR') ||
+        (targetOpsObj.wilayah || '').toLowerCase().includes('rhun');
+
       setSumberSampah(isSuperAdmin ? initialSumber : 'Pemukiman');
-      const defaultMet = (isPulauRhun || activeOPS.metodeUkurDefault === 'karung') ? 'karung' : (activeOPS.metodeUkurDefault || 'bak');
+      const defaultMet = (targetIsRhun || targetOpsObj.metodeUkurDefault === 'karung') ? 'karung' : (targetOpsObj.metodeUkurDefault || 'bak');
       setMetodeUkur(defaultMet);
       setTanggal(new Date().toISOString().split('T')[0]);
-      setPelangganTerlayani(activeOPS.id === 'ops-ouw' ? 109 : 115);
+      setPelangganTerlayani(isOuwOps(targetOpsObj) ? 109 : 115);
       // Bak Defaults
-      setPanjangBakCm(activeOPS.panjangBakDefaultCm || 190);
-      setLebarBakCm(activeOPS.lebarBakDefaultCm || 120);
+      setPanjangBakCm(targetOpsObj.panjangBakDefaultCm || 190);
+      setLebarBakCm(targetOpsObj.lebarBakDefaultCm || 120);
       setKetinggianOrganikCm(0);
-      setDensitasOrganik(activeOPS.densitasOrganikDefault || 320);
+      setDensitasOrganik(targetOpsObj.densitasOrganikDefault || 320);
       setKetinggianAnorganikCm(0);
-      setDensitasAnorganik(activeOPS.densitasAnorganikDefault || 127);
+      setDensitasAnorganik(targetOpsObj.densitasAnorganikDefault || 127);
       // Khusus OPS Ouw metode anorganik default
-      setMetodeAnorganik(currentSelectedOps.metodeAnorganikDefault || 'bak');
+      setMetodeAnorganik(targetOpsObj.metodeAnorganikDefault || 'bak');
       setKarungAnorganikOuw(0);
       // Karung Defaults
       setKarungCampur(10);
-      setBeratRataKarungCampur(activeOPS.beratRataKarungCampurDefault || 20);
+      setBeratRataKarungCampur(targetOpsObj.beratRataKarungCampurDefault || 20);
       setKarungOrganik(12);
-      setBeratRataKarungOrganik(activeOPS.beratRataKarungOrganikDefault || 25);
+      setBeratRataKarungOrganik(targetOpsObj.beratRataKarungOrganikDefault || 25);
       setKarungAnorganik(8);
-      setBeratRataKarungAnorganik(activeOPS.beratRataKarungAnorganikDefault || 12);
+      setBeratRataKarungAnorganik(getDefaultAnorgKarungKg(targetOpsObj));
 
       // Clean-up defaults
       setBeratDaurUlangKg(25);
@@ -194,8 +213,6 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
       setJumlahRelawan(25);
       setPanjangPesisirMeter(500);
 
-      const targetOpsObj =
-        activeOPS.id !== 'all' ? activeOPS : (opsList.find(o => o.id === targetOpsId) || activeOPS);
       setArmada(
         initialSumber === 'Clean-up Pantai'
           ? 'Tim Relawan Clean-up'
@@ -216,7 +233,7 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
   // Khusus Anorganik (Mendukung Dimensi Bak atau Hitung Karung untuk OPS Ouw)
   const isAnorgKarungMode = isOuw && metodeAnorganik === 'karung';
   const beratAnorganik = isAnorgKarungMode
-    ? (Number(karungAnorganikOuw) || 0) * (Number(beratRataKarungAnorganik) || 12)
+    ? (Number(karungAnorganikOuw) || 0) * (Number(beratRataKarungAnorganik) || getDefaultAnorgKarungKg(currentSelectedOps))
     : ((panjangBakCm * lebarBakCm * (ketinggianAnorganikCm || 0)) / 1000000) * densitasAnorganik;
   const volAnorganik = isAnorgKarungMode
     ? (densitasAnorganik > 0 ? (beratAnorganik / densitasAnorganik) : (Number(karungAnorganikOuw) || 0) * 0.05)
@@ -310,7 +327,7 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
         karungOrganik: Number(karungOrganik) || 0,
         beratRataKarungOrganik: Number(beratRataKarungOrganik) || 25,
         karungAnorganik: Number(karungAnorganik) || 0,
-        beratRataKarungAnorganik: Number(beratRataKarungAnorganik) || 12,
+        beratRataKarungAnorganik: Number(beratRataKarungAnorganik) || getDefaultAnorgKarungKg(currentSelectedOps),
         totalKarung: totalKarungHitung,
         // Aggregat compatibility
         beratOrganikKg: finalOrg,
@@ -348,7 +365,9 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
         ketinggianAnorganikCm: isAnorgKarungMode ? 0 : (Number(ketinggianAnorganikCm) || 0),
         densitasAnorganik: Number(densitasAnorganik) || 127,
         karungAnorganik: isAnorgKarungMode ? (Number(karungAnorganikOuw) || 0) : undefined,
-        beratRataKarungAnorganik: isAnorgKarungMode ? (Number(beratRataKarungAnorganik) || 12) : undefined,
+        beratRataKarungAnorganik: isAnorgKarungMode
+          ? (Number(beratRataKarungAnorganik) || getDefaultAnorgKarungKg(currentSelectedOps))
+          : undefined,
         volumeAnorganikM3: Number(volAnorganik.toFixed(2)),
         beratAnorganikKg: Number(beratAnorganik.toFixed(1)),
         armada: armada.trim() || defaultArmadaForTarget,
@@ -431,10 +450,14 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                         setArmada(getDefaultArmadaOPS(nextOps));
                         setIsCustomArmada(false);
                         setMetodeUkur(nextOps.metodeUkurDefault || 'bak');
+                        setMetodeAnorganik(nextOps.metodeAnorganikDefault || 'bak');
                         setPanjangBakCm(nextOps.panjangBakDefaultCm || 190);
                         setLebarBakCm(nextOps.lebarBakDefaultCm || 120);
                         setDensitasOrganik(nextOps.densitasOrganikDefault || 320);
                         setDensitasAnorganik(nextOps.densitasAnorganikDefault || 127);
+                        setBeratRataKarungCampur(nextOps.beratRataKarungCampurDefault || 20);
+                        setBeratRataKarungOrganik(nextOps.beratRataKarungOrganikDefault || 25);
+                        setBeratRataKarungAnorganik(getDefaultAnorgKarungKg(nextOps));
                       }
                     }
                   }}
@@ -986,8 +1009,8 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                         <div className="relative">
                           <input
                             type="number"
-                            step="0.5"
-                            min="1"
+                            step="any"
+                            min="0.1"
                             value={beratRataKarungCampur}
                             onChange={e => setBeratRataKarungCampur(Number(e.target.value))}
                             className="w-full px-2.5 py-1.5 text-xs border border-indigo-200 rounded-md bg-white font-mono pr-7"
@@ -1044,8 +1067,8 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                         <div className="relative">
                           <input
                             type="number"
-                            step="0.5"
-                            min="1"
+                            step="any"
+                            min="0.1"
                             value={beratRataKarungOrganik}
                             onChange={e => setBeratRataKarungOrganik(Number(e.target.value))}
                             className="w-full px-2.5 py-1.5 text-xs border border-emerald-200 rounded-md bg-white font-mono pr-7"
@@ -1102,8 +1125,8 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                         <div className="relative">
                           <input
                             type="number"
-                            step="0.5"
-                            min="1"
+                            step="any"
+                            min="0.1"
                             value={beratRataKarungAnorganik}
                             onChange={e => setBeratRataKarungAnorganik(Number(e.target.value))}
                             className="w-full px-2.5 py-1.5 text-xs border border-amber-200 rounded-md bg-white font-mono pr-7"
@@ -1321,8 +1344,8 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                             </label>
                             <input
                               type="number"
-                              step="0.5"
-                              min="0.5"
+                              step="any"
+                              min="0.1"
                               value={beratRataKarungAnorganik}
                               onChange={e => setBeratRataKarungAnorganik(Number(e.target.value))}
                               className="w-full px-3 py-1.5 text-xs border border-amber-200 rounded-md bg-white/80 font-mono tabular-nums"
