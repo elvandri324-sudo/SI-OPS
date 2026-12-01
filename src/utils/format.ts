@@ -363,6 +363,75 @@ export function getArmadaOptionsOPS(
   return [getDefaultArmadaOPS(ops)];
 }
 
+/**
+ * Menentukan densitas standar default (kg/m³) berdasarkan Form Pengukuran Densitas Sampah:
+ * - OPS Tanah Rata: Organik 286,92 kg/m³, Anorganik 53,80 kg/m³
+ * - OPS Mahu:       Organik 203,27 kg/m³, Anorganik 108,32 kg/m³
+ * - OPS Ouw:        Organik 226,93 kg/m³, Anorganik 62,86 kg/m³
+ *
+ * Hanya mengganti jika nilai masih default lama (320 / 127) atau kosong,
+ * agar perubahan manual pada profil OPS tetap dihormati.
+ */
+export function getDefaultDensitasOPS(
+  ops?: {
+    id?: string;
+    nama?: string;
+    kode?: string;
+    wilayah?: string;
+    densitasOrganikDefault?: number;
+    densitasAnorganikDefault?: number;
+  } | null
+): { organik: number; anorganik: number } {
+  const id = (ops?.id || '').toLowerCase();
+  const nama = (ops?.nama || '').toLowerCase();
+  const kode = (ops?.kode || '').toUpperCase();
+  const wilayah = (ops?.wilayah || '').toLowerCase();
 
+  let measuredOrg: number | null = null;
+  let measuredAnorg: number | null = null;
 
+  if (
+    id === 'ops-tanah-rata' ||
+    id.includes('tanah-rata') ||
+    nama.includes('tanah rata') ||
+    wilayah.includes('tanah rata') ||
+    kode.includes('TR')
+  ) {
+    measuredOrg = 286.92;
+    measuredAnorg = 53.8;
+  } else if (
+    id === 'ops-mahu' ||
+    id === 'ops-mh' ||
+    id.includes('mahu') ||
+    nama.includes('mahu') ||
+    wilayah.includes('mahu') ||
+    kode.includes('MH')
+  ) {
+    measuredOrg = 203.27;
+    measuredAnorg = 108.32;
+  } else if (
+    id === 'ops-ouw' ||
+    id.includes('ouw') ||
+    nama.includes('ouw') ||
+    wilayah.includes('ouw') ||
+    kode.includes('OUW') ||
+    kode.includes('OW')
+  ) {
+    measuredOrg = 226.93;
+    measuredAnorg = 62.86;
+  }
 
+  const rawOrg = ops?.densitasOrganikDefault;
+  const rawAnorg = ops?.densitasAnorganikDefault;
+
+  const organik =
+    measuredOrg !== null && (!rawOrg || rawOrg === 320)
+      ? measuredOrg
+      : rawOrg || 320;
+  const anorganik =
+    measuredAnorg !== null && (!rawAnorg || rawAnorg === 127)
+      ? measuredAnorg
+      : rawAnorg || 127;
+
+  return { organik, anorganik };
+}

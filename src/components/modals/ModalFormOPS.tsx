@@ -462,6 +462,8 @@ export const ModalFormOPS: React.FC<Props> = ({
                   <label className="block text-emerald-800 font-medium mb-1">Densitas Organik (kg/m³)</label>
                   <input
                     type="number"
+                    step="any"
+                    min="0.01"
                     value={densitasOrganikDefault}
                     onChange={e => setDensitasOrganikDefault(Number(e.target.value))}
                     className="w-full px-2.5 py-1.5 border border-emerald-300 rounded-md bg-white font-mono text-emerald-900"
@@ -471,6 +473,8 @@ export const ModalFormOPS: React.FC<Props> = ({
                   <label className="block text-amber-800 font-medium mb-1">Densitas Anorganik (kg/m³)</label>
                   <input
                     type="number"
+                    step="any"
+                    min="0.01"
                     value={densitasAnorganikDefault}
                     onChange={e => setDensitasAnorganikDefault(Number(e.target.value))}
                     className="w-full px-2.5 py-1.5 border border-amber-300 rounded-md bg-white font-mono text-amber-900"

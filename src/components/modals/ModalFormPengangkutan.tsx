@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { TransaksiPengangkutan, OPSProfile, SumberSampah, MetodeUkurSampah } from '../../types/ops';
-import { formatDateID, formatNumberID, getDefaultArmadaOPS, getArmadaOptionsOPS } from '../../utils/format';
+import { formatDateID, formatNumberID, getDefaultArmadaOPS, getArmadaOptionsOPS, getDefaultDensitasOPS } from '../../utils/format';
 import {
   X,
   Truck,
@@ -53,9 +53,9 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
   const [panjangBakCm, setPanjangBakCm] = useState<number>(activeOPS.panjangBakDefaultCm || 190);
   const [lebarBakCm, setLebarBakCm] = useState<number>(activeOPS.lebarBakDefaultCm || 120);
   const [ketinggianOrganikCm, setKetinggianOrganikCm] = useState<number>(0);
-  const [densitasOrganik, setDensitasOrganik] = useState<number>(activeOPS.densitasOrganikDefault || 320);
+  const [densitasOrganik, setDensitasOrganik] = useState<number>(() => getDefaultDensitasOPS(activeOPS).organik);
   const [ketinggianAnorganikCm, setKetinggianAnorganikCm] = useState<number>(0);
-  const [densitasAnorganik, setDensitasAnorganik] = useState<number>(activeOPS.densitasAnorganikDefault || 127);
+  const [densitasAnorganik, setDensitasAnorganik] = useState<number>(() => getDefaultDensitasOPS(activeOPS).anorganik);
 
   // Fields for Pemukiman (Metode Karung: Campur, Organik, Anorganik dengan berat rata-rata per jenis)
   const [karungCampur, setKarungCampur] = useState<number>(0);
@@ -154,9 +154,9 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
         setPanjangBakCm(editingItem.panjangBakCm || activeOPS.panjangBakDefaultCm || 190);
         setLebarBakCm(editingItem.lebarBakCm || activeOPS.lebarBakDefaultCm || 120);
         setKetinggianOrganikCm(editingItem.ketinggianOrganikCm || 0);
-        setDensitasOrganik(editingItem.densitasOrganik || activeOPS.densitasOrganikDefault || 320);
+        setDensitasOrganik(editingItem.densitasOrganik || 320);
         setKetinggianAnorganikCm(editingItem.ketinggianAnorganikCm || 0);
-        setDensitasAnorganik(editingItem.densitasAnorganik || activeOPS.densitasAnorganikDefault || 127);
+        setDensitasAnorganik(editingItem.densitasAnorganik || 127);
         // Karung
         setKarungCampur(editingItem.karungCampur || 0);
         setBeratRataKarungCampur(editingItem.beratRataKarungCampur || activeOPS.beratRataKarungCampurDefault || 20);
@@ -181,19 +181,20 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
         (targetOpsObj.nama || '').toLowerCase().includes('rhun') ||
         (targetOpsObj.kode || '').toUpperCase().includes('PR') ||
         (targetOpsObj.wilayah || '').toLowerCase().includes('rhun');
+      const measuredDens = getDefaultDensitasOPS(targetOpsObj);
 
       setSumberSampah(isSuperAdmin ? initialSumber : 'Pemukiman');
       const defaultMet = (targetIsRhun || targetOpsObj.metodeUkurDefault === 'karung') ? 'karung' : (targetOpsObj.metodeUkurDefault || 'bak');
       setMetodeUkur(defaultMet);
       setTanggal(new Date().toISOString().split('T')[0]);
       setPelangganTerlayani(isOuwOps(targetOpsObj) ? 109 : 115);
-      // Bak Defaults
+      // Bak Defaults (gunakan densitas hasil pengukuran lapangan untuk transaksi baru)
       setPanjangBakCm(targetOpsObj.panjangBakDefaultCm || 190);
       setLebarBakCm(targetOpsObj.lebarBakDefaultCm || 120);
       setKetinggianOrganikCm(0);
-      setDensitasOrganik(targetOpsObj.densitasOrganikDefault || 320);
+      setDensitasOrganik(measuredDens.organik);
       setKetinggianAnorganikCm(0);
-      setDensitasAnorganik(targetOpsObj.densitasAnorganikDefault || 127);
+      setDensitasAnorganik(measuredDens.anorganik);
       // Khusus OPS Ouw metode anorganik default
       setMetodeAnorganik(targetOpsObj.metodeAnorganikDefault || 'bak');
       setKarungAnorganikOuw(0);
@@ -449,14 +450,15 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                     if (!editingItem) {
                       const nextOps = opsList.find(o => o.id === nextOpsId);
                       if (nextOps) {
+                        const nextDens = getDefaultDensitasOPS(nextOps);
                         setArmada(getDefaultArmadaOPS(nextOps));
                         setIsCustomArmada(false);
                         setMetodeUkur(nextOps.metodeUkurDefault || 'bak');
                         setMetodeAnorganik(nextOps.metodeAnorganikDefault || 'bak');
                         setPanjangBakCm(nextOps.panjangBakDefaultCm || 190);
                         setLebarBakCm(nextOps.lebarBakDefaultCm || 120);
-                        setDensitasOrganik(nextOps.densitasOrganikDefault || 320);
-                        setDensitasAnorganik(nextOps.densitasAnorganikDefault || 127);
+                        setDensitasOrganik(nextDens.organik);
+                        setDensitasAnorganik(nextDens.anorganik);
                         setBeratRataKarungCampur(nextOps.beratRataKarungCampurDefault || 20);
                         setBeratRataKarungOrganik(nextOps.beratRataKarungOrganikDefault || 25);
                         setBeratRataKarungAnorganik(getDefaultAnorgKarungKg(nextOps));
@@ -1252,6 +1254,8 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                         </label>
                         <input
                           type="number"
+                          step="any"
+                          min="0.01"
                           value={densitasOrganik}
                           onChange={e => setDensitasOrganik(Number(e.target.value))}
                           className="w-full px-3 py-1.5 text-xs border border-emerald-200 rounded-md bg-white/80 font-mono"
@@ -1377,6 +1381,8 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                             </label>
                             <input
                               type="number"
+                              step="any"
+                              min="0.01"
                               value={densitasAnorganik}
                               onChange={e => setDensitasAnorganik(Number(e.target.value))}
                               className="w-full px-3 py-1.5 text-xs border border-amber-200 rounded-md bg-white/80 font-mono tabular-nums"

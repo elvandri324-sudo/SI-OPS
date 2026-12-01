@@ -23,7 +23,7 @@ import {
   INITIAL_JENIS_DAUR_ULANG,
   INITIAL_TRANSAKSI_DAUR_ULANG,
 } from './seedData';
-import { getLastDateOfMonth, MONTH_NAMES_ID, getDefaultArmadaOPS } from '../utils/format';
+import { getLastDateOfMonth, MONTH_NAMES_ID, getDefaultArmadaOPS, getDefaultDensitasOPS } from '../utils/format';
 
 const DB_KEY = 'si_ops_local_database_v1';
 
@@ -121,19 +121,23 @@ class LocalDB {
             }
           }
 
-          // Ensure every OPS profile has armadaDefault & Ouw anorganik karung default (3.4 kg) populated
+          // Ensure every OPS profile has armadaDefault, measured densities, & Ouw anorganik karung default (3.4 kg) populated
+          // (Hanya memperbarui profil default OPS; tidak mengubah data pengangkutan yang sudah tersimpan sebelumnya)
           if (parsed.opsList && Array.isArray(parsed.opsList)) {
             parsed.opsList = parsed.opsList.map((o: OPSProfile) => {
               const isOuw =
                 o.id === 'ops-ouw' ||
                 (o.kode || '').toUpperCase().includes('OUW') ||
                 (o.nama || '').toLowerCase().includes('ouw');
+              const dens = getDefaultDensitasOPS(o);
               return {
                 ...o,
                 armadaDefault:
                   !o.armadaDefault || o.armadaDefault.trim().toLowerCase() === 'gerobak dan sepeda motor'
                     ? getDefaultArmadaOPS(o)
                     : o.armadaDefault,
+                densitasOrganikDefault: dens.organik,
+                densitasAnorganikDefault: dens.anorganik,
                 ...(isOuw && (!o.beratRataKarungAnorganikDefault || o.beratRataKarungAnorganikDefault === 12)
                   ? { beratRataKarungAnorganikDefault: 3.4 }
                   : {}),
@@ -1356,12 +1360,15 @@ class LocalDB {
             o.id === 'ops-ouw' ||
             (o.kode || '').toUpperCase().includes('OUW') ||
             (o.nama || '').toLowerCase().includes('ouw');
+          const dens = getDefaultDensitasOPS(o);
           return {
             ...o,
             armadaDefault:
               !o.armadaDefault || o.armadaDefault.trim().toLowerCase() === 'gerobak dan sepeda motor'
                 ? getDefaultArmadaOPS(o)
                 : o.armadaDefault,
+            densitasOrganikDefault: dens.organik,
+            densitasAnorganikDefault: dens.anorganik,
             ...(isOuw && (!o.beratRataKarungAnorganikDefault || o.beratRataKarungAnorganikDefault === 12)
               ? { beratRataKarungAnorganikDefault: 3.4 }
               : {}),
