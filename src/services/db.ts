@@ -1096,7 +1096,7 @@ class LocalDB {
       item.karungAnorganik = kAnorg;
       item.beratRataKarungAnorganik = rAnorg;
 
-      item.totalKarung = kCmp + kOrg + kAnorg;
+      item.totalKarung = Number((kCmp + kOrg + kAnorg).toFixed(2));
 
       // Alokasi proporsi sampah campur (60% organik, 40% anorganik) agar komposisi tetap terpadu
       const cmpKeOrg = Number((beratCmp * 0.60).toFixed(1));

@@ -246,7 +246,9 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
   const beratCampurHasil = (Number(karungCampur) || 0) * (Number(beratRataKarungCampur) || 0);
   const beratOrganikKarungHasil = (Number(karungOrganik) || 0) * (Number(beratRataKarungOrganik) || 0);
   const beratAnorganikKarungHasil = (Number(karungAnorganik) || 0) * (Number(beratRataKarungAnorganik) || 0);
-  const totalKarungHitung = (Number(karungCampur) || 0) + (Number(karungOrganik) || 0) + (Number(karungAnorganik) || 0);
+  const totalKarungHitung = Number(
+    ((Number(karungCampur) || 0) + (Number(karungOrganik) || 0) + (Number(karungAnorganik) || 0)).toFixed(2)
+  );
   const totalBeratKarungHasil = beratCampurHasil + beratOrganikKarungHasil + beratAnorganikKarungHasil;
 
   // Real-time calculations for Clean-up di Pantai
@@ -990,7 +992,7 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                           <input
                             type="number"
                             min="0"
-                            step="1"
+                            step="any"
                             value={karungCampur}
                             onChange={e => setKarungCampur(Number(e.target.value))}
                             className="w-full px-3 py-2 text-base font-bold text-indigo-950 border border-indigo-300 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500 font-mono pr-14"
@@ -1048,7 +1050,7 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                           <input
                             type="number"
                             min="0"
-                            step="1"
+                            step="any"
                             value={karungOrganik}
                             onChange={e => setKarungOrganik(Number(e.target.value))}
                             className="w-full px-3 py-2 text-base font-bold text-emerald-950 border border-emerald-300 rounded-lg bg-white focus:ring-2 focus:ring-emerald-500 font-mono pr-14"
@@ -1106,7 +1108,7 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                           <input
                             type="number"
                             min="0"
-                            step="1"
+                            step="any"
                             value={karungAnorganik}
                             onChange={e => setKarungAnorganik(Number(e.target.value))}
                             className="w-full px-3 py-2 text-base font-bold text-amber-950 border border-amber-300 rounded-lg bg-white focus:ring-2 focus:ring-amber-500 font-mono pr-14"
@@ -1329,7 +1331,7 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                             </label>
                             <input
                               type="number"
-                              step="1"
+                              step="any"
                               min="0"
                               value={karungAnorganikOuw}
                               onChange={e => setKarungAnorganikOuw(Number(e.target.value))}
