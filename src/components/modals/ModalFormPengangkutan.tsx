@@ -89,7 +89,9 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
   const [catatan, setCatatan] = useState<string>('');
   const [zona, setZona] = useState<string>('Zona 1');
 
-  // Khusus OPS Ouw ('bak' vs 'karung') & OPS Mahu ('bak' vs 'timbang')
+  // Khusus OPS Mahu ('bak' vs 'timbang') untuk Organik, serta OPS Ouw ('bak' vs 'karung') & OPS Mahu ('bak' vs 'timbang') untuk Anorganik
+  const [metodeOrganik, setMetodeOrganik] = useState<'bak' | 'timbang'>('bak');
+  const [beratOrganikTimbangKg, setBeratOrganikTimbangKg] = useState<number>(0);
   const [metodeAnorganik, setMetodeAnorganik] = useState<'bak' | 'karung' | 'timbang'>('bak');
   const [karungAnorganikOuw, setKarungAnorganikOuw] = useState<number>(0);
   const [beratAnorganikTimbangKg, setBeratAnorganikTimbangKg] = useState<number>(0);
@@ -181,6 +183,11 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
           editingItem.beratRataKarungAnorganik || getDefaultAnorgKarungKg(itemOps)
         );
 
+        // Khusus OPS Mahu (timbang langsung) metode organik
+        const isItemOrgTimbang = editingItem.metodeOrganik === 'timbang';
+        setMetodeOrganik(isItemOrgTimbang ? 'timbang' : 'bak');
+        setBeratOrganikTimbangKg(isItemOrgTimbang ? (editingItem.beratOrganikKg || 0) : 0);
+
         // Khusus OPS Ouw (karung) & OPS Mahu (timbang langsung) metode anorganik
         const isItemAnorgTimbang = editingItem.metodeAnorganik === 'timbang';
         const isItemAnorgKarung =
@@ -213,6 +220,12 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
       setDensitasOrganik(measuredDens.organik);
       setKetinggianAnorganikCm(0);
       setDensitasAnorganik(measuredDens.anorganik);
+      // Khusus OPS Mahu metode organik default
+      const rawDefaultOrg = targetOpsObj.metodeOrganikDefault || 'bak';
+      setMetodeOrganik(
+        rawDefaultOrg === 'timbang' && !isMahuOps(targetOpsObj) ? 'bak' : rawDefaultOrg
+      );
+      setBeratOrganikTimbangKg(0);
       // Khusus OPS Ouw & OPS Mahu metode anorganik default
       const rawDefaultAnorg = targetOpsObj.metodeAnorganikDefault || 'bak';
       setMetodeAnorganik(
@@ -253,9 +266,14 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
 
   if (!isOpen) return null;
 
-  // Real-time calculations for Pemukiman (Metode Bak)
-  const volOrganik = (panjangBakCm * lebarBakCm * (ketinggianOrganikCm || 0)) / 1000000;
-  const beratOrganik = volOrganik * densitasOrganik;
+  // Real-time calculations for Pemukiman (Metode Bak, plus opsi Timbang Langsung untuk OPS Mahu)
+  const isOrgTimbangMode = isMahu && metodeOrganik === 'timbang';
+  const beratOrganik = isOrgTimbangMode
+    ? Number(beratOrganikTimbangKg) || 0
+    : ((panjangBakCm * lebarBakCm * (ketinggianOrganikCm || 0)) / 1000000) * densitasOrganik;
+  const volOrganik = isOrgTimbangMode
+    ? (densitasOrganik > 0 ? beratOrganik / densitasOrganik : 0)
+    : (panjangBakCm * lebarBakCm * (ketinggianOrganikCm || 0)) / 1000000;
 
   // Khusus Anorganik (Mendukung Dimensi Bak, Hitung Karung untuk OPS Ouw, atau Timbang Langsung untuk OPS Mahu)
   const isAnorgKarungMode = isOuw && metodeAnorganik === 'karung';
@@ -379,7 +397,8 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
       };
       onSave(payload);
     } else {
-      // Pemukiman dengan Dimensi Bak Kendaraan (dan opsi metode Anorganik Karung untuk OPS Ouw / Timbang Langsung untuk OPS Mahu)
+      // Pemukiman dengan Dimensi Bak Kendaraan (dan opsi Timbang Langsung untuk OPS Mahu / Karung Anorganik untuk OPS Ouw)
+      const resolvedMetodeOrganik: 'bak' | 'timbang' = isOrgTimbangMode ? 'timbang' : 'bak';
       const resolvedMetodeAnorganik: 'bak' | 'karung' | 'timbang' = isAnorgKarungMode
         ? 'karung'
         : isAnorgTimbangMode
@@ -392,12 +411,13 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
         hariTanggalLabel: formatDateID(tanggal),
         sumberSampah: 'Pemukiman',
         metodeUkur: 'bak',
+        metodeOrganik: resolvedMetodeOrganik,
         metodeAnorganik: resolvedMetodeAnorganik,
         zona: zonaValue,
         pelangganTerlayani: Number(pelangganTerlayani) || 0,
         panjangBakCm: Number(panjangBakCm) || 190,
         lebarBakCm: Number(lebarBakCm) || 120,
-        ketinggianOrganikCm: Number(ketinggianOrganikCm) || 0,
+        ketinggianOrganikCm: isOrgTimbangMode ? 0 : (Number(ketinggianOrganikCm) || 0),
         densitasOrganik: Number(densitasOrganik) || 320,
         volumeOrganikM3: Number(volOrganik.toFixed(2)),
         beratOrganikKg: Number(beratOrganik.toFixed(1)),
@@ -491,6 +511,11 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                         setArmada(getDefaultArmadaOPS(nextOps));
                         setIsCustomArmada(false);
                         setMetodeUkur(nextOps.metodeUkurDefault || 'bak');
+                        const nextOrgDef = nextOps.metodeOrganikDefault || 'bak';
+                        setMetodeOrganik(
+                          nextOrgDef === 'timbang' && !isMahuOps(nextOps) ? 'bak' : nextOrgDef
+                        );
+                        setBeratOrganikTimbangKg(0);
                         const nextAnorgDef = nextOps.metodeAnorganikDefault || 'bak';
                         setMetodeAnorganik(
                           nextAnorgDef === 'karung' && !isOuwOps(nextOps)
@@ -1273,43 +1298,122 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                           <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
                           SAMPAH ORGANIK (TONG HIJAU)
                         </span>
-                        <span className="text-xs font-medium text-emerald-700">
-                          Densitas: {densitasOrganik} kg/m³
+                        <span className="text-xs font-medium text-emerald-700 font-mono tabular-nums">
+                          {isOrgTimbangMode
+                            ? 'Timbang Langsung'
+                            : `Densitas: ${densitasOrganik} kg/m³`}
                         </span>
                       </div>
 
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Ketinggian Sampah (cm)
-                        </label>
-                        <input
-                          type="number"
-                          step="0.1"
-                          min="0"
-                          value={ketinggianOrganikCm}
-                          onChange={e => setKetinggianOrganikCm(Number(e.target.value))}
-                          className="w-full px-3 py-2 text-sm border border-emerald-300 rounded-lg focus:ring-2 focus:ring-emerald-500 bg-white font-mono"
-                          placeholder="0"
-                        />
-                      </div>
+                      {/* Opsi Khusus OPS Negeri Mahu: Pilih Metode Pencatatan Organik (Densitas vs Timbang Langsung) */}
+                      {isMahu && (
+                        <div className="p-2 bg-emerald-100/70 border border-emerald-300/80 rounded-lg space-y-1.5">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-900">
+                            Metode Ukur Organik (Khusus OPS Mahu):
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setMetodeOrganik('bak')}
+                              className={`py-1.5 px-2 rounded-md text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                                metodeOrganik !== 'timbang'
+                                  ? 'bg-emerald-600 text-white shadow-2xs'
+                                  : 'bg-white text-emerald-900 border border-emerald-300 hover:bg-emerald-50'
+                              }`}
+                            >
+                              <Ruler className="w-3 h-3" />
+                              <span>Densitas (Bak)</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setMetodeOrganik('timbang')}
+                              className={`py-1.5 px-2 rounded-md text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                                metodeOrganik === 'timbang'
+                                  ? 'bg-emerald-600 text-white shadow-2xs'
+                                  : 'bg-white text-emerald-900 border border-emerald-300 hover:bg-emerald-50'
+                              }`}
+                            >
+                              <Scale className="w-3 h-3" />
+                              <span>Timbang Langsung</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
-                      <div>
-                        <label className="block text-xs text-slate-500 mb-1">
-                          Densitas Standar (kg/m³)
-                        </label>
-                        <input
-                          type="number"
-                          step="any"
-                          min="0.01"
-                          value={densitasOrganik}
-                          onChange={e => setDensitasOrganik(Number(e.target.value))}
-                          className="w-full px-3 py-1.5 text-xs border border-emerald-200 rounded-md bg-white/80 font-mono"
-                        />
-                      </div>
+                      {isOrgTimbangMode ? (
+                        <>
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                              Berat Timbang Langsung (kg)
+                            </label>
+                            <div className="relative">
+                              <input
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={beratOrganikTimbangKg}
+                                onChange={e => setBeratOrganikTimbangKg(Number(e.target.value))}
+                                className="w-full px-3 py-2 pr-10 text-sm border border-emerald-300 rounded-lg focus:ring-2 focus:ring-emerald-500 bg-white font-mono tabular-nums font-bold text-emerald-950"
+                                placeholder="0.0"
+                              />
+                              <span className="absolute right-3 top-2 text-xs font-bold text-emerald-700">
+                                kg
+                              </span>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs text-slate-500 mb-1">
+                              Densitas Acuan Estimasi Volume (kg/m³)
+                            </label>
+                            <input
+                              type="number"
+                              step="any"
+                              min="0.01"
+                              value={densitasOrganik}
+                              onChange={e => setDensitasOrganik(Number(e.target.value))}
+                              className="w-full px-3 py-1.5 text-xs border border-emerald-200 rounded-md bg-white/80 font-mono tabular-nums"
+                            />
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                              Ketinggian Sampah (cm)
+                            </label>
+                            <input
+                              type="number"
+                              step="0.1"
+                              min="0"
+                              value={ketinggianOrganikCm}
+                              onChange={e => setKetinggianOrganikCm(Number(e.target.value))}
+                              className="w-full px-3 py-2 text-sm border border-emerald-300 rounded-lg focus:ring-2 focus:ring-emerald-500 bg-white font-mono tabular-nums"
+                              placeholder="0"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs text-slate-500 mb-1">
+                              Densitas Standar (kg/m³)
+                            </label>
+                            <input
+                              type="number"
+                              step="any"
+                              min="0.01"
+                              value={densitasOrganik}
+                              onChange={e => setDensitasOrganik(Number(e.target.value))}
+                              className="w-full px-3 py-1.5 text-xs border border-emerald-200 rounded-md bg-white/80 font-mono tabular-nums"
+                            />
+                          </div>
+                        </>
+                      )}
 
                       <div className="pt-2 border-t border-emerald-200/80 grid grid-cols-2 gap-2 text-xs">
                         <div className="p-2 bg-emerald-100/70 rounded-md">
-                          <div className="text-emerald-800 font-medium">Volume:</div>
+                          <div className="text-emerald-800 font-medium">
+                            {isOrgTimbangMode ? 'Est. Volume:' : 'Volume:'}
+                          </div>
                           <div className="text-base font-bold text-emerald-950 font-mono tabular-nums">
                             {formatNumberID(volOrganik, 2)} m³
                           </div>

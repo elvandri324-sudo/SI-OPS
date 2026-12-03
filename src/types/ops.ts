@@ -14,6 +14,7 @@ export interface OPSProfile {
   alamat: string;
   armadaDefault?: string; // Default kendaraan pengangkut OPS (misal: Viar Roda 3, Tossa, Gerobak dan Sepeda Motor)
   metodeUkurDefault?: MetodeUkurSampah; // default 'bak' atau 'karung'
+  metodeOrganikDefault?: 'bak' | 'timbang'; // Khusus OPS Mahu ('bak'|'timbang')
   metodeAnorganikDefault?: 'bak' | 'karung' | 'timbang'; // Khusus OPS Ouw ('bak'|'karung') & OPS Mahu ('bak'|'timbang')
   panjangBakDefaultCm: number; // default 190
   lebarBakDefaultCm: number; // default 120
@@ -98,7 +99,8 @@ export interface TransaksiPengangkutan {
 
   totalKarung?: number; // karungCampur + karungOrganik + karungAnorganik
 
-  // Khusus OPS Ouw ('bak' | 'karung') & OPS Mahu ('bak' | 'timbang')
+  // Khusus OPS Mahu ('bak' | 'timbang') untuk Organik, serta OPS Ouw ('bak' | 'karung') & OPS Mahu ('bak' | 'timbang') untuk Anorganik
+  metodeOrganik?: 'bak' | 'timbang';
   metodeAnorganik?: 'bak' | 'karung' | 'timbang';
 
   // Khusus Aksi Clean-up di Pantai:

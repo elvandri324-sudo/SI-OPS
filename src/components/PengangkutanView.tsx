@@ -258,8 +258,12 @@ export const PengangkutanView: React.FC<Props> = ({
         it.pelangganTerlayani || 0,
         it.panjangBakCm || 190,
         it.lebarBakCm || 120,
-        it.ketinggianOrganikCm || 0,
-        it.densitasOrganik || 320,
+        it.metodeOrganik === 'timbang'
+          ? 'Timbang Langsung'
+          : it.ketinggianOrganikCm || 0,
+        it.metodeOrganik === 'timbang'
+          ? 'Timbang Langsung'
+          : it.densitasOrganik || 320,
         it.volumeOrganikM3 || 0,
         it.beratOrganikKg || 0,
         it.metodeAnorganik === 'timbang'
@@ -393,7 +397,9 @@ export const PengangkutanView: React.FC<Props> = ({
         it.hariTanggalLabel || it.tanggal,
         it.pelangganTerlayani || 0,
         `${it.panjangBakCm || 190}×${it.lebarBakCm || 120} cm`,
-        it.ketinggianOrganikCm || 0,
+        it.metodeOrganik === 'timbang'
+          ? 'Timbang'
+          : it.ketinggianOrganikCm || 0,
         formatNumberID(it.volumeOrganikM3 || 0, 2),
         formatNumberID(it.beratOrganikKg || 0, 1),
         it.metodeAnorganik === 'timbang'
@@ -1082,6 +1088,7 @@ export const PengangkutanView: React.FC<Props> = ({
                   paginatedList.map(item => {
                     const isSelected = selectedIds.includes(item.id);
                     const totalBerat = (item.beratOrganikKg || 0) + (item.beratAnorganikKg || 0);
+                    const isOrgTimbang = item.metodeOrganik === 'timbang';
                     const isAnorgTimbang = item.metodeAnorganik === 'timbang';
                     const isAnorgKarung =
                       !isAnorgTimbang &&
@@ -1121,12 +1128,18 @@ export const PengangkutanView: React.FC<Props> = ({
                           {item.lebarBakCm || 120}
                         </td>
 
-                        {/* Organik */}
+                        {/* Organik (Mendukung Dimensi Bak cm maupun Timbang Langsung OPS Mahu) */}
                         <td className="px-2 py-2 text-center text-emerald-900 bg-emerald-50/30 border-r border-slate-200">
-                          {item.ketinggianOrganikCm || 0}
+                          {isOrgTimbang ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-200/80 text-emerald-950 font-bold text-[10px]">
+                              Timbang
+                            </span>
+                          ) : (
+                            <span>{item.ketinggianOrganikCm || 0}</span>
+                          )}
                         </td>
                         <td className="px-2 py-2 text-center text-slate-500 text-2xs bg-emerald-50/30 border-r border-slate-200">
-                          {item.densitasOrganik || 320}
+                          {isOrgTimbang ? 'Langsung' : (item.densitasOrganik || 320)}
                         </td>
                         <td className="px-2 py-2 text-right text-emerald-950 bg-emerald-50/50 border-r border-slate-200">
                           {formatNumberID(item.volumeOrganikM3 || 0, 2)}

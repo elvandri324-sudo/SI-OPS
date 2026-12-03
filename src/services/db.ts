@@ -1122,24 +1122,33 @@ class LocalDB {
       const p = item.panjangBakCm || 190;
       const l = item.lebarBakCm || 120;
 
-      let volOrg = (p * l * (item.ketinggianOrganikCm || 0)) / 1000000;
-      let beratOrg = volOrg * (item.densitasOrganik || 320);
+      let volOrg = 0;
+      let beratOrg = 0;
+      if (item.metodeOrganik === 'timbang') {
+        beratOrg = Number(Math.max(0, Number(item.beratOrganikKg) || 0).toFixed(1));
+        const densOrg = item.densitasOrganik || 203.27;
+        volOrg = densOrg > 0 ? Number((beratOrg / densOrg).toFixed(2)) : 0;
+        item.ketinggianOrganikCm = 0;
+      } else {
+        volOrg = (p * l * (item.ketinggianOrganikCm || 0)) / 1000000;
+        beratOrg = volOrg * (item.densitasOrganik || 320);
 
-      // JIKA data diimpor dengan volume / berat yang sudah ada (height 0 / tidak diisi):
-      if (item.ketinggianOrganikCm === 0 || !item.ketinggianOrganikCm) {
-        if (item.beratOrganikKg && item.beratOrganikKg > 0) {
-          beratOrg = item.beratOrganikKg;
-          volOrg = item.volumeOrganikM3 && item.volumeOrganikM3 > 0
-            ? item.volumeOrganikM3
-            : Number((beratOrg / (item.densitasOrganik || 320)).toFixed(2));
-          if (p > 0 && l > 0) {
-            item.ketinggianOrganikCm = Math.round((volOrg * 1000000) / (p * l));
-          }
-        } else if (item.volumeOrganikM3 && item.volumeOrganikM3 > 0) {
-          volOrg = item.volumeOrganikM3;
-          beratOrg = Number((volOrg * (item.densitasOrganik || 320)).toFixed(1));
-          if (p > 0 && l > 0) {
-            item.ketinggianOrganikCm = Math.round((volOrg * 1000000) / (p * l));
+        // JIKA data diimpor dengan volume / berat yang sudah ada (height 0 / tidak diisi):
+        if (item.ketinggianOrganikCm === 0 || !item.ketinggianOrganikCm) {
+          if (item.beratOrganikKg && item.beratOrganikKg > 0) {
+            beratOrg = item.beratOrganikKg;
+            volOrg = item.volumeOrganikM3 && item.volumeOrganikM3 > 0
+              ? item.volumeOrganikM3
+              : Number((beratOrg / (item.densitasOrganik || 320)).toFixed(2));
+            if (p > 0 && l > 0) {
+              item.ketinggianOrganikCm = Math.round((volOrg * 1000000) / (p * l));
+            }
+          } else if (item.volumeOrganikM3 && item.volumeOrganikM3 > 0) {
+            volOrg = item.volumeOrganikM3;
+            beratOrg = Number((volOrg * (item.densitasOrganik || 320)).toFixed(1));
+            if (p > 0 && l > 0) {
+              item.ketinggianOrganikCm = Math.round((volOrg * 1000000) / (p * l));
+            }
           }
         }
       }
