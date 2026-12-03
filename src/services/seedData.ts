@@ -668,6 +668,7 @@ export const INITIAL_JENIS_DAUR_ULANG: JenisDaurUlangItem[] = [
   { id: 'jdu-1', nama: 'Botol Bening', kategori: 'Plastik', hargaAcuanKg: 3500, ambangJualKg: 50, aktif: true },
   { id: 'jdu-2', nama: 'Botol Warna', kategori: 'Plastik', hargaAcuanKg: 2000, ambangJualKg: 30, aktif: true },
   { id: 'jdu-3', nama: 'Botol Biru', kategori: 'Plastik', hargaAcuanKg: 2500, ambangJualKg: 30, aktif: true },
+  { id: 'jdu-11', nama: 'Botol Oli', kategori: 'Plastik', hargaAcuanKg: 2500, ambangJualKg: 30, aktif: true },
   { id: 'jdu-4', nama: 'Gelas Bening', kategori: 'Plastik', hargaAcuanKg: 4000, ambangJualKg: 40, aktif: true },
   { id: 'jdu-5', nama: 'Plastik Campur', kategori: 'Plastik', hargaAcuanKg: 1500, ambangJualKg: 50, aktif: true },
   { id: 'jdu-6', nama: 'Kardus', kategori: 'Kertas', hargaAcuanKg: 1800, ambangJualKg: 100, aktif: true },

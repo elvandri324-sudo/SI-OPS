@@ -8,6 +8,17 @@ export interface CopyChartResult {
 }
 
 /**
+ * Mengecualikan elemen kontrol UI (seperti tombol "Salin Grafik / Menyalin...")
+ * yang ditandai data-html2canvas-ignore="true" agar tidak ikut tertangkap saat disalin/diunduh.
+ */
+function shouldIncludeNode(node: HTMLElement): boolean {
+  if (!node || typeof (node as Element).getAttribute !== 'function') {
+    return true;
+  }
+  return (node as Element).getAttribute('data-html2canvas-ignore') !== 'true';
+}
+
+/**
  * Salin elemen visual grafik ke clipboard sebagai gambar PNG tajam (High DPI).
  * Mendukung warna Tailwind CSS modern (oklab/oklch) melalui html-to-image.
  */
@@ -32,6 +43,7 @@ export async function copyChartToClipboard(
         backgroundColor: '#ffffff',
         pixelRatio: 2,
         skipFonts: true,
+        filter: shouldIncludeNode,
       });
     } catch (h2iErr) {
       console.warn('html-to-image gagal, mencoba html2canvas:', h2iErr);
@@ -44,6 +56,7 @@ export async function copyChartToClipboard(
         backgroundColor: '#ffffff',
         useCORS: true,
         logging: false,
+        ignoreElements: el => el.getAttribute?.('data-html2canvas-ignore') === 'true',
       });
       blob = await new Promise<Blob | null>(resolve => {
         canvas.toBlob(b => resolve(b), 'image/png');
@@ -115,6 +128,7 @@ export async function downloadChartAsPNG(
         backgroundColor: '#ffffff',
         pixelRatio: 2,
         skipFonts: true,
+        filter: shouldIncludeNode,
       });
     } catch {
       const canvas = await html2canvas(element, {
@@ -122,6 +136,7 @@ export async function downloadChartAsPNG(
         backgroundColor: '#ffffff',
         useCORS: true,
         logging: false,
+        ignoreElements: el => el.getAttribute?.('data-html2canvas-ignore') === 'true',
       });
       dataUrl = canvas.toDataURL('image/png');
     }

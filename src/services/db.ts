@@ -251,7 +251,36 @@ class LocalDB {
 
           // Ensure Sampah Daur Ulang master list and transactions exist
           if (!parsed.jenisDaurUlangList || parsed.jenisDaurUlangList.length === 0) {
-            parsed.jenisDaurUlangList = INITIAL_JENIS_DAUR_ULANG;
+            parsed.jenisDaurUlangList = [...INITIAL_JENIS_DAUR_ULANG];
+          } else {
+            const migratedBotolOli = localStorage.getItem('si_ops_migrated_botol_oli_v1');
+            if (!migratedBotolOli) {
+              const hasBotolOli = parsed.jenisDaurUlangList.some(
+                (j: JenisDaurUlangItem) =>
+                  j.id === 'jdu-11' ||
+                  (j.nama || '').trim().toLowerCase() === 'botol oli'
+              );
+              if (!hasBotolOli) {
+                const botolOliItem: JenisDaurUlangItem = {
+                  id: 'jdu-11',
+                  nama: 'Botol Oli',
+                  kategori: 'Plastik',
+                  hargaAcuanKg: 2500,
+                  ambangJualKg: 30,
+                  aktif: true,
+                };
+                const biruIdx = parsed.jenisDaurUlangList.findIndex(
+                  (j: JenisDaurUlangItem) =>
+                    j.id === 'jdu-3' || (j.nama || '').trim().toLowerCase() === 'botol biru'
+                );
+                if (biruIdx >= 0) {
+                  parsed.jenisDaurUlangList.splice(biruIdx + 1, 0, botolOliItem);
+                } else {
+                  parsed.jenisDaurUlangList.push(botolOliItem);
+                }
+              }
+              localStorage.setItem('si_ops_migrated_botol_oli_v1', 'true');
+            }
           }
           if (!parsed.transaksiDaurUlangList) {
             parsed.transaksiDaurUlangList = INITIAL_TRANSAKSI_DAUR_ULANG;
