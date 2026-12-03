@@ -54,40 +54,6 @@ export function downloadPDF(options: ExportPDFOptions): void {
     signatures,
   } = options;
 
-  const doc = new jsPDF({
-    orientation,
-    unit: 'mm',
-    format: 'a4',
-  });
-
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const marginX = 12;
-
-  // Header Banner
-  doc.setFillColor(15, 118, 110); // Teal-700
-  doc.rect(0, 0, pageWidth, 24, 'F');
-
-  // Organization / System Name
-  doc.setTextColor(204, 251, 241); // Teal-100
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  doc.text(opsName.toUpperCase(), marginX, 7.5);
-
-  // Main Report Title
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.text(title, marginX, 14.5);
-
-  // Subtitle & Print Timestamp
-  doc.setTextColor(204, 251, 241);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  if (subtitle) {
-    doc.text(subtitle, marginX, 20.5);
-  }
-
   const now = new Date();
   const dateOnlyStr = now.toLocaleDateString('id-ID', {
     day: '2-digit',
@@ -98,127 +64,6 @@ export function downloadPDF(options: ExportPDFOptions): void {
     hour: '2-digit',
     minute: '2-digit',
   })}`;
-  doc.text(printDateStr, pageWidth - marginX, 20.5, { align: 'right' });
-
-  let currentY = 30;
-
-  // Optional Summary KPI Strip
-  if (summaryItems.length > 0) {
-    const maxCols = Math.min(summaryItems.length, 4);
-    const gap = 3;
-    const boxWidth = (pageWidth - marginX * 2 - gap * (maxCols - 1)) / maxCols;
-    const boxHeight = 14;
-
-    summaryItems.forEach((item, index) => {
-      const col = index % maxCols;
-      const row = Math.floor(index / maxCols);
-      const x = marginX + col * (boxWidth + gap);
-      const y = currentY + row * (boxHeight + gap);
-
-      doc.setFillColor(240, 253, 250); // Teal-50
-      doc.setDrawColor(153, 246, 228); // Teal-200
-      doc.roundedRect(x, y, boxWidth, boxHeight, 1.5, 1.5, 'FD');
-
-      doc.setTextColor(71, 85, 105); // Slate-600
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7);
-      doc.text(item.label.toUpperCase(), x + 3, y + 5);
-
-      doc.setTextColor(15, 23, 42); // Slate-900
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9.5);
-      doc.text(String(item.value), x + 3, y + 11);
-    });
-
-    const totalRows = Math.ceil(summaryItems.length / maxCols);
-    currentY += totalRows * (boxHeight + gap) + 3;
-  }
-
-  // Determine font size dynamically based on column count so 12-month matrix fits cleanly
-  const colCount = headers.length;
-  const tableFontSize = colCount > 14 ? 6.2 : colCount > 10 ? 7.2 : 8.5;
-  const cellPadding = colCount > 14 ? 1.4 : colCount > 10 ? 1.8 : 2.3;
-
-  autoTable(doc, {
-    startY: currentY,
-    head: [headers.map(h => String(h ?? ''))],
-    body: rows.map(r => r.map(c => String(c ?? ''))),
-    foot: footRows.length > 0 ? footRows.map(r => r.map(c => String(c ?? ''))) : undefined,
-    showFoot: 'lastPage',
-    margin: { left: marginX, right: marginX, bottom: 14 },
-    styles: {
-      fontSize: tableFontSize,
-      cellPadding,
-      lineColor: [203, 213, 225],
-      lineWidth: 0.15,
-      textColor: [30, 41, 59],
-      valign: 'middle',
-    },
-    headStyles: {
-      fillColor: [15, 118, 110], // Teal-700
-      textColor: [255, 255, 255],
-      fontStyle: 'bold',
-      halign: 'center',
-    },
-    alternateRowStyles: {
-      fillColor: [248, 250, 252],
-    },
-    footStyles: {
-      fillColor: [204, 251, 241], // Teal-100
-      textColor: [15, 23, 42],
-      fontStyle: 'bold',
-    },
-  });
-
-  // Extra tables if any
-  for (const extra of extraTables) {
-    const lastY = (doc as any).lastAutoTable?.finalY || currentY + 20;
-    let nextY = lastY + 8;
-
-    if (nextY + 25 > pageHeight) {
-      doc.addPage();
-      nextY = 16;
-    }
-
-    doc.setTextColor(15, 118, 110);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.text(extra.title, marginX, nextY);
-
-    autoTable(doc, {
-      startY: nextY + 3,
-      head: [extra.headers.map(h => String(h ?? ''))],
-      body: extra.rows.map(r => r.map(c => String(c ?? ''))),
-      foot:
-        extra.footRows && extra.footRows.length > 0
-          ? extra.footRows.map(r => r.map(c => String(c ?? '')))
-          : undefined,
-      showFoot: 'lastPage',
-      margin: { left: marginX, right: marginX, bottom: 14 },
-      styles: {
-        fontSize: extra.headers.length > 10 ? 7.2 : 8.5,
-        cellPadding: 2,
-        lineColor: [203, 213, 225],
-        lineWidth: 0.15,
-        textColor: [30, 41, 59],
-        valign: 'middle',
-      },
-      headStyles: {
-        fillColor: [15, 118, 110],
-        textColor: [255, 255, 255],
-        fontStyle: 'bold',
-        halign: 'center',
-      },
-      alternateRowStyles: {
-        fillColor: [248, 250, 252],
-      },
-      footStyles: {
-        fillColor: [204, 251, 241],
-        textColor: [15, 23, 42],
-        fontStyle: 'bold',
-      },
-    });
-  }
 
   // Resolve Signatory Names from options or saved OPS profile in localStorage
   let resolvedKetua = ketuaName?.trim();
@@ -299,12 +144,325 @@ export function downloadPDF(options: ExportPDFOptions): void {
           },
         ];
 
-  // Signature Block
-  const lastTableY = (doc as any).lastAutoTable?.finalY || currentY + 20;
   const sigBlockHeight = 36;
-  let sigY = lastTableY + 10;
+  const sigTopGap = 10;
+  const bottomFooterSafeMargin = 12;
 
-  if (sigY + sigBlockHeight > pageHeight - 12) {
+  interface RenderPassOptions {
+    /** Index pemisahan baris untuk tabel terakhir (memindahkan sisa baris + footer ke halaman baru bersama tanda tangan) */
+    splitLastTableAtRow?: number;
+    /** Paksa tabel tambahan terakhir (bila hanya 1 baris) pindah utuh ke halaman baru bersama tanda tangan */
+    pushLastExtraTableToNewPage?: boolean;
+    /** Lebar kolom hasil pengukuran pass pertama agar tabel yang dipisah tetap sejajar sempurna */
+    lockedColWidths?: number[];
+  }
+
+  interface RenderPassResult {
+    doc: jsPDF;
+    pageWidth: number;
+    pageHeight: number;
+    lastTableY: number;
+    sigFitsOnLastPage: boolean;
+    lastTableRowsCount: number;
+    lastTableRowsOnFinalPage: number;
+    capturedColWidths: number[];
+  }
+
+  const renderPDFPass = (passOpts: RenderPassOptions = {}): RenderPassResult => {
+    const doc = new jsPDF({
+      orientation,
+      unit: 'mm',
+      format: 'a4',
+    });
+
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const marginX = 12;
+
+    // Header Banner
+    doc.setFillColor(15, 118, 110); // Teal-700
+    doc.rect(0, 0, pageWidth, 24, 'F');
+
+    // Organization / System Name
+    doc.setTextColor(204, 251, 241); // Teal-100
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.text(opsName.toUpperCase(), marginX, 7.5);
+
+    // Main Report Title
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.text(title, marginX, 14.5);
+
+    // Subtitle & Print Timestamp
+    doc.setTextColor(204, 251, 241);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    if (subtitle) {
+      doc.text(subtitle, marginX, 20.5);
+    }
+    doc.text(printDateStr, pageWidth - marginX, 20.5, { align: 'right' });
+
+    let currentY = 30;
+
+    // Optional Summary KPI Strip
+    if (summaryItems.length > 0) {
+      const maxCols = Math.min(summaryItems.length, 4);
+      const gap = 3;
+      const boxWidth = (pageWidth - marginX * 2 - gap * (maxCols - 1)) / maxCols;
+      const boxHeight = 14;
+
+      summaryItems.forEach((item, index) => {
+        const col = index % maxCols;
+        const row = Math.floor(index / maxCols);
+        const x = marginX + col * (boxWidth + gap);
+        const y = currentY + row * (boxHeight + gap);
+
+        doc.setFillColor(240, 253, 250); // Teal-50
+        doc.setDrawColor(153, 246, 228); // Teal-200
+        doc.roundedRect(x, y, boxWidth, boxHeight, 1.5, 1.5, 'FD');
+
+        doc.setTextColor(71, 85, 105); // Slate-600
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7);
+        doc.text(item.label.toUpperCase(), x + 3, y + 5);
+
+        doc.setTextColor(15, 23, 42); // Slate-900
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9.5);
+        doc.text(String(item.value), x + 3, y + 11);
+      });
+
+      const totalRows = Math.ceil(summaryItems.length / maxCols);
+      currentY += totalRows * (boxHeight + gap) + 3;
+    }
+
+    const colCount = headers.length;
+    const tableFontSize = colCount > 14 ? 6.2 : colCount > 10 ? 7.2 : 8.5;
+    const cellPadding = colCount > 14 ? 1.4 : colCount > 10 ? 1.8 : 2.3;
+
+    const isMainTableLast = extraTables.length === 0;
+    const lockedColStyles: Record<number, { cellWidth: number }> | undefined =
+      passOpts.lockedColWidths && passOpts.lockedColWidths.length > 0
+        ? passOpts.lockedColWidths.reduce((acc, w, idx) => {
+            if (w > 0) acc[idx] = { cellWidth: w };
+            return acc;
+          }, {} as Record<number, { cellWidth: number }>)
+        : undefined;
+
+    let capturedColWidths: number[] = [];
+    const bodyRowPageMap = new Map<number, number>();
+    let lastTableEndPage = 1;
+    let lastTableRowsCount = rows.length;
+
+    const commonTableStyle = (fontSize: number, padding: number) => ({
+      margin: { left: marginX, right: marginX, bottom: 14 },
+      styles: {
+        fontSize,
+        cellPadding: padding,
+        lineColor: [203, 213, 225] as [number, number, number],
+        lineWidth: 0.15,
+        textColor: [30, 41, 59] as [number, number, number],
+        valign: 'middle' as const,
+      },
+      headStyles: {
+        fillColor: [15, 118, 110] as [number, number, number], // Teal-700
+        textColor: [255, 255, 255] as [number, number, number],
+        fontStyle: 'bold' as const,
+        halign: 'center' as const,
+      },
+      alternateRowStyles: {
+        fillColor: [248, 250, 252] as [number, number, number],
+      },
+      footStyles: {
+        fillColor: [204, 251, 241] as [number, number, number], // Teal-100
+        textColor: [15, 23, 42] as [number, number, number],
+        fontStyle: 'bold' as const,
+      },
+    });
+
+    const renderTableWithOptionalSplit = (
+      tStartY: number,
+      tHeaders: string[],
+      tRows: (string | number)[][],
+      tFootRows: (string | number)[][],
+      tFontSize: number,
+      tCellPadding: number,
+      isLastTable: boolean
+    ) => {
+      const headData = [tHeaders.map(h => String(h ?? ''))];
+      const footData = tFootRows.length > 0 ? tFootRows.map(r => r.map(c => String(c ?? ''))) : undefined;
+      const baseStyle = commonTableStyle(tFontSize, tCellPadding);
+
+      if (isLastTable) {
+        lastTableRowsCount = tRows.length;
+      }
+
+      const splitAt =
+        isLastTable &&
+        typeof passOpts.splitLastTableAtRow === 'number' &&
+        passOpts.splitLastTableAtRow > 0 &&
+        passOpts.splitLastTableAtRow < tRows.length
+          ? passOpts.splitLastTableAtRow
+          : null;
+
+      if (splitAt !== null) {
+        // Bagian 1: baris sebelum pemisahan (tanpa footer total)
+        autoTable(doc, {
+          startY: tStartY,
+          head: headData,
+          body: tRows.slice(0, splitAt).map(r => r.map(c => String(c ?? ''))),
+          columnStyles: lockedColStyles,
+          ...baseStyle,
+        });
+
+        // Bagian 2: pindah ke halaman baru membawa beberapa baris terakhir + footer total agar tanda tangan tidak pernah sendirian
+        doc.addPage();
+        autoTable(doc, {
+          startY: 16,
+          head: headData,
+          body: tRows.slice(splitAt).map(r => r.map(c => String(c ?? ''))),
+          foot: footData,
+          showFoot: 'lastPage',
+          columnStyles: lockedColStyles,
+          ...baseStyle,
+        });
+      } else {
+        autoTable(doc, {
+          startY: tStartY,
+          head: headData,
+          body: tRows.map(r => r.map(c => String(c ?? ''))),
+          foot: footData,
+          showFoot: 'lastPage',
+          ...baseStyle,
+          didDrawCell: isLastTable
+            ? data => {
+                if (data.section === 'body') {
+                  bodyRowPageMap.set(data.row.index, data.pageNumber);
+                }
+              }
+            : undefined,
+          didDrawPage: isLastTable
+            ? data => {
+                lastTableEndPage = data.pageNumber;
+                if (capturedColWidths.length === 0 && data.table?.columns?.length) {
+                  capturedColWidths = data.table.columns.map(col => col.width);
+                }
+              }
+            : undefined,
+        });
+      }
+    };
+
+    // Main Table
+    renderTableWithOptionalSplit(
+      currentY,
+      headers,
+      rows,
+      footRows,
+      tableFontSize,
+      cellPadding,
+      isMainTableLast
+    );
+
+    // Extra tables if any
+    extraTables.forEach((extra, extraIdx) => {
+      const isThisLastTable = extraIdx === extraTables.length - 1;
+      const lastY = (doc as any).lastAutoTable?.finalY || currentY + 20;
+      let nextY = lastY + 8;
+
+      if (
+        nextY + 25 > pageHeight ||
+        (isThisLastTable && passOpts.pushLastExtraTableToNewPage)
+      ) {
+        doc.addPage();
+        nextY = 16;
+      }
+
+      doc.setTextColor(15, 118, 110);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text(extra.title, marginX, nextY);
+
+      renderTableWithOptionalSplit(
+        nextY + 3,
+        extra.headers,
+        extra.rows,
+        extra.footRows || [],
+        extra.headers.length > 10 ? 7.2 : 8.5,
+        2,
+        isThisLastTable
+      );
+    });
+
+    const lastTableY = (doc as any).lastAutoTable?.finalY || currentY + 20;
+    const sigFitsOnLastPage = lastTableY + sigTopGap + sigBlockHeight <= pageHeight - bottomFooterSafeMargin;
+
+    let lastTableRowsOnFinalPage = 0;
+    bodyRowPageMap.forEach(pageNum => {
+      if (pageNum === lastTableEndPage) {
+        lastTableRowsOnFinalPage += 1;
+      }
+    });
+
+    return {
+      doc,
+      pageWidth,
+      pageHeight,
+      lastTableY,
+      sigFitsOnLastPage,
+      lastTableRowsCount,
+      lastTableRowsOnFinalPage,
+      capturedColWidths,
+    };
+  };
+
+  // Pass 1: Render normal untuk memeriksa apakah blok tanda tangan muat di halaman terakhir bersama data
+  let finalRender = renderPDFPass();
+
+  // Jika blok tanda tangan tidak muat di halaman terakhir, turunkan beberapa baris terakhir (+ total) ke halaman baru
+  // sehingga tanda tangan TIDAK PERNAH berdiri sendiri di halaman kosong tanpa data.
+  if (!finalRender.sigFitsOnLastPage) {
+    const totalRowsInLastTable = finalRender.lastTableRowsCount;
+    const rowsOnFinalPage = finalRender.lastTableRowsOnFinalPage || totalRowsInLastTable;
+    const baseColWidths = finalRender.capturedColWidths;
+
+    if (totalRowsInLastTable >= 2) {
+      // Pilih jumlah baris yang diturunkan ke halaman tanda tangan (ideal 3 baris; fallback 2 atau 1 bila baris sangat tinggi)
+      const preferredCarry =
+        rowsOnFinalPage >= 4 ? 3 : rowsOnFinalPage === 3 ? 2 : 1;
+      const carryCandidates = Array.from(
+        new Set(
+          [preferredCarry, 2, 1].filter(c => c > 0 && c < totalRowsInLastTable)
+        )
+      );
+
+      for (const carryCount of carryCandidates) {
+        const candidateRender = renderPDFPass({
+          splitLastTableAtRow: totalRowsInLastTable - carryCount,
+          lockedColWidths: baseColWidths,
+        });
+        finalRender = candidateRender;
+        if (candidateRender.sigFitsOnLastPage) {
+          break;
+        }
+      }
+    } else if (extraTables.length > 0 && totalRowsInLastTable >= 1) {
+      // Bila tabel tambahan terakhir hanya memiliki 1 baris, pindahkan utuh ke halaman baru bersama tanda tangan
+      finalRender = renderPDFPass({
+        pushLastExtraTableToNewPage: true,
+      });
+    }
+  }
+
+  const { doc, pageWidth, pageHeight, lastTableY } = finalRender;
+  const marginX = 12;
+
+  // Signature Block
+  let sigY = lastTableY + sigTopGap;
+
+  if (sigY + sigBlockHeight > pageHeight - bottomFooterSafeMargin) {
     doc.addPage();
     sigY = 20;
   }
