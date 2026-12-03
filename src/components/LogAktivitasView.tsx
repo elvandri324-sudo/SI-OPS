@@ -28,6 +28,11 @@ import {
 } from '../types/ops';
 import { downloadPDF } from '../utils/pdfExport';
 import { ModalConfirm } from './modals/ModalConfirm';
+import {
+  ModalExportPDFPeriode,
+  ExportPDFPeriod,
+  isDateInExportPeriod,
+} from './modals/ModalExportPDFPeriode';
 
 interface Props {
   logs: LogAktivitas[];
@@ -295,8 +300,52 @@ export const LogAktivitasView: React.FC<Props> = ({
     URL.revokeObjectURL(url);
   };
 
+  const [isExportPDFModalOpen, setIsExportPDFModalOpen] = useState(false);
+
+  const getExportLogsForPeriod = (period: ExportPDFPeriod) => {
+    const q = searchQuery.trim().toLowerCase();
+    return logs.filter(log => {
+      if (!isDateInExportPeriod(log.tanggal, period)) return false;
+      if (filterModul !== 'all' && log.modul !== filterModul) return false;
+      if (filterAksi !== 'all' && log.aksi !== filterAksi) return false;
+      if (activeOPS.id === 'all' && filterOPS !== 'all' && log.opsId !== filterOPS) return false;
+      if (q) {
+        const opsLabel = resolveOpsName(log).toLowerCase();
+        const hay = [
+          log.deskripsi,
+          log.actorName,
+          log.modul,
+          AKSI_LABELS[log.aksi] || log.aksi,
+          opsLabel,
+          log.detail || '',
+          log.targetId || '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  };
+
   const handleExportPDF = () => {
-    const rows = filteredLogs.slice(0, 500).map((l, idx) => {
+    setIsExportPDFModalOpen(true);
+  };
+
+  const executeExportPDF = (period: ExportPDFPeriod) => {
+    const exportLogs = getExportLogsForPeriod(period);
+    const expMutationCount = exportLogs.filter(
+      l =>
+        l.aksi === 'UBAH' ||
+        l.aksi === 'HAPUS' ||
+        l.aksi === 'KUNCI' ||
+        l.aksi === 'BUKA_KUNCI' ||
+        l.aksi === 'RESET'
+    ).length;
+    const expActors = new Set<string>();
+    exportLogs.forEach(l => expActors.add(l.actorId || l.actorName));
+
+    const rows = exportLogs.slice(0, 500).map((l, idx) => {
       const dt = formatDateTimeID(l.timestamp);
       const roleLabel =
         l.actorRole === 'system'
@@ -314,16 +363,16 @@ export const LogAktivitasView: React.FC<Props> = ({
     });
 
     downloadPDF({
-      filename: `Log_Aktivitas_${activeOPS.kode}_${todayStr}.pdf`,
+      filename: `Log_Aktivitas_${activeOPS.kode}_${period.fileSuffix}.pdf`,
       title: 'LAPORAN LOG AKTIVITAS & AUDIT SISTEM',
-      subtitle: `Unit OPS: ${activeOPS.nama} • Menampilkan ${rows.length} catatan aktivitas terbaru`,
+      subtitle: `Unit OPS: ${activeOPS.nama} | Periode: ${period.periodLabel} • Menampilkan ${rows.length} catatan aktivitas`,
       opsName: activeOPS.id === 'all' ? 'SI-OPS KONSOLIDASI WILAYAH' : activeOPS.nama,
       orientation: 'landscape',
       summaryItems: [
-        { label: 'Total Log Sesuai Filter', value: `${filteredLogs.length} Catatan` },
-        { label: 'Aktivitas Hari Ini', value: `${todayCount} Aktivitas` },
-        { label: 'Ubah / Hapus / Kunci', value: `${mutationCount} Aksi` },
-        { label: 'Pengguna Aktif', value: `${uniqueActorsCount} Akun` },
+        { label: 'Total Log Periode', value: `${exportLogs.length} Catatan` },
+        { label: 'Periode Laporan', value: period.periodLabel },
+        { label: 'Ubah / Hapus / Kunci', value: `${expMutationCount} Aksi` },
+        { label: 'Pengguna Aktif', value: `${expActors.size} Akun` },
       ],
       headers: ['No', 'Waktu', 'Pengguna', 'Unit OPS', 'Modul', 'Aksi', 'Deskripsi Aktivitas'],
       rows,
@@ -803,6 +852,22 @@ export const LogAktivitasView: React.FC<Props> = ({
           setIsDeleteBatchConfirmOpen(false);
         }}
         onCancel={() => setIsDeleteBatchConfirmOpen(false)}
+      />
+
+      {/* Modal Pilih Periode Bulan untuk Export PDF */}
+      <ModalExportPDFPeriode
+        isOpen={isExportPDFModalOpen}
+        onClose={() => setIsExportPDFModalOpen(false)}
+        onConfirm={executeExportPDF}
+        title="Export PDF Log Aktivitas"
+        subtitle={activeOPS.nama}
+        defaultYear={Number(todayStr.slice(0, 4)) || 2026}
+        defaultStartMonth={1}
+        defaultEndMonth={12}
+        getPreviewCount={period => ({
+          count: getExportLogsForPeriod(period).length,
+          unitLabel: 'log',
+        })}
       />
     </div>
   );

@@ -37,6 +37,10 @@ import {
   Lock,
 } from 'lucide-react';
 import { ModalConfirm } from './modals/ModalConfirm';
+import {
+  ModalExportPDFPeriode,
+  ExportPDFPeriod,
+} from './modals/ModalExportPDFPeriode';
 import { GrafikRealisasiIuran } from './GrafikRealisasiIuran';
 import { GrafikTrenPelanggan } from './GrafikTrenPelanggan';
 import { GrafikPenghuniRumah } from './GrafikPenghuniRumah';
@@ -124,6 +128,7 @@ export const PelangganView: React.FC<Props> = ({
   const [pelangganToDelete, setPelangganToDelete] = useState<Pelanggan | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isBatchDeleteConfirmOpen, setIsBatchDeleteConfirmOpen] = useState<boolean>(false);
+  const [isExportPDFModalOpen, setIsExportPDFModalOpen] = useState<boolean>(false);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
@@ -385,9 +390,26 @@ export const PelangganView: React.FC<Props> = ({
     }
   };
 
-  // Export PDF for customer list or matrix
+  const getPelangganForExportPeriod = (period: ExportPDFPeriod) => {
+    const startDateStr = `${period.year}-${String(period.startMonth).padStart(2, '0')}-01`;
+    const lastDay = new Date(period.year, period.endMonth, 0).getDate();
+    const endDateStr = `${period.year}-${String(period.endMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    return filteredPelanggan.filter(p => {
+      if (p.tanggalMulai && p.tanggalMulai > endDateStr) return false;
+      if (p.status === 'Berhenti' && p.tanggalBerhenti && p.tanggalBerhenti < startDateStr) return false;
+      return true;
+    });
+  };
+
+  // Buka modal pilihan periode bulan sebelum Export PDF
   const handleExportPDF = () => {
+    setIsExportPDFModalOpen(true);
+  };
+
+  // Export PDF for customer list or matrix sesuai periode mulai bulan - sampai bulan
+  const executeExportPDF = (period: ExportPDFPeriod) => {
     if (activeSubTab === 'daftar') {
+      const exportPelanggan = getPelangganForExportPeriod(period);
       const headers = [
         'No',
         'Nama Pelanggan',
@@ -402,7 +424,7 @@ export const PelangganView: React.FC<Props> = ({
         'Tgl Berhenti',
         'Tarif/Bln (Rp)',
       ];
-      const rows = filteredPelanggan.map((p, idx) => [
+      const rows = exportPelanggan.map((p, idx) => [
         idx + 1,
         p.nama,
         p.kategori === 'Non Rumah Tangga' ? '-' : `${p.jumlahPenghuniRumah || p.jumlahAnggotaKeluarga || 4} Jiwa`,
@@ -416,27 +438,27 @@ export const PelangganView: React.FC<Props> = ({
         p.tanggalBerhenti || '-',
         formatRupiah(p.tarifPerBulan, false),
       ]);
-      const totalTarifAktif = filteredPelanggan
+      const totalTarifAktif = exportPelanggan
         .filter(p => p.status === 'Aktif')
         .reduce((s, p) => s + (p.tarifPerBulan || 0), 0);
 
       downloadPDF({
-        filename: `Data_Pelanggan_${activeOPS.kode}_${selectedYear}.pdf`,
+        filename: `Data_Pelanggan_${activeOPS.kode}_${period.fileSuffix}.pdf`,
         title: `DAFTAR PELANGGAN LAYANAN SAMPAH`,
-        subtitle: `Organisasi: ${activeOPS.nama} | Tahun: ${selectedYear} | Filter Status: ${
+        subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${period.periodLabel} | Filter Status: ${
           filterStatus === 'all' ? 'Semua' : filterStatus
         }`,
         opsName: activeOPS.nama,
         orientation: 'landscape',
         summaryItems: [
-          { label: 'Total Pelanggan (Filter)', value: `${filteredPelanggan.length} KK` },
+          { label: 'Total Pelanggan (Periode)', value: `${exportPelanggan.length} KK` },
           {
             label: 'Pelanggan Aktif',
-            value: `${filteredPelanggan.filter(p => p.status === 'Aktif').length} KK`,
+            value: `${exportPelanggan.filter(p => p.status === 'Aktif').length} KK`,
           },
           {
             label: 'Pelanggan Berhenti',
-            value: `${filteredPelanggan.filter(p => p.status === 'Berhenti').length} KK`,
+            value: `${exportPelanggan.filter(p => p.status === 'Berhenti').length} KK`,
           },
           {
             label: 'Potensi Iuran Aktif / Bln',
@@ -447,8 +469,15 @@ export const PelangganView: React.FC<Props> = ({
         rows,
       });
     } else {
-      // Export Matriks Pembayaran Iuran 12 Bulan
-      const yearToUse = matriksYear;
+      // Export Matriks Pembayaran Iuran sesuai rentang bulan mulai - sampai bulan
+      const yearToUse = period.year;
+      const monthNumbers = Array.from(
+        { length: period.endMonth - period.startMonth + 1 },
+        (_, i) => period.startMonth + i
+      );
+      const selectedMonthHeaders = monthNumbers.map(mNum => MONTH_SHORT_ID[mNum - 1]);
+      const isFullYearRange = period.startMonth === 1 && period.endMonth === 12;
+
       const headers = [
         'No',
         'Nama Pelanggan',
@@ -458,30 +487,28 @@ export const PelangganView: React.FC<Props> = ({
         ...(hasRhun && !isOuwActive ? ['Zona'] : []),
         ...(!isOuwActive ? ['RT'] : []),
         'Tarif/Bln',
-        ...MONTH_SHORT_ID,
+        ...selectedMonthHeaders,
         'Total Terbayar',
-        'Target Setahun',
+        isFullYearRange ? 'Target Setahun' : 'Target Periode',
       ];
 
-      const monthlyTotals = Array.from({ length: 12 }, (_, mIdx) => {
-        const mNum = mIdx + 1;
-        return filteredPelanggan.reduce((sum, p) => {
+      const monthlyTotals = monthNumbers.map(mNum =>
+        filteredPelanggan.reduce((sum, p) => {
           const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
           return sum + (byr?.jumlah || 0);
-        }, 0);
-      });
+        }, 0)
+      );
 
-      const monthlyTargets = Array.from({ length: 12 }, (_, mIdx) => {
-        const mNum = mIdx + 1;
-        return filteredPelanggan.reduce((sum, p) => {
+      const monthlyTargets = monthNumbers.map(mNum =>
+        filteredPelanggan.reduce((sum, p) => {
           if (!isPelangganTargetDiBulan(p, yearToUse, mNum)) return sum;
           return sum + getTarifPelangganBulan(p, yearToUse, mNum);
-        }, 0);
-      });
+        }, 0)
+      );
 
-      const monthlyPcts = Array.from({ length: 12 }, (_, mIdx) => {
-        const tgt = monthlyTargets[mIdx];
-        const tot = monthlyTotals[mIdx];
+      const monthlyPcts = monthNumbers.map((_, idx) => {
+        const tgt = monthlyTargets[idx];
+        const tot = monthlyTotals[idx];
         return tgt > 0 ? (tot / tgt) * 100 : 0;
       });
 
@@ -490,15 +517,18 @@ export const PelangganView: React.FC<Props> = ({
       const grandTotalPct = grandTotalTarget > 0 ? (grandTotalRealisasi / grandTotalTarget) * 100 : 0;
 
       const rows = filteredPelanggan.map((p, idx) => {
-        const monthAmounts = Array.from({ length: 12 }, (_, mIdx) => {
-          const byr = paymentMap.get(`${p.id}_${yearToUse}_${mIdx + 1}`);
+        const monthAmounts = monthNumbers.map(mNum => {
+          const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
           return byr && byr.jumlah > 0 ? formatNumberID(byr.jumlah, 0) : '-';
         });
-        const rowPaid = Array.from({ length: 12 }, (_, mIdx) => {
-          const byr = paymentMap.get(`${p.id}_${yearToUse}_${mIdx + 1}`);
-          return byr?.jumlah || 0;
-        }).reduce((s, a) => s + a, 0);
-        const rowTarget = hitungTargetTagihanPelangganSetahun(p, yearToUse);
+        const rowPaid = monthNumbers.reduce((s, mNum) => {
+          const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
+          return s + (byr?.jumlah || 0);
+        }, 0);
+        const rowTarget = monthNumbers.reduce((s, mNum) => {
+          if (!isPelangganTargetDiBulan(p, yearToUse, mNum)) return s;
+          return s + getTarifPelangganBulan(p, yearToUse, mNum);
+        }, 0);
 
         return [
           idx + 1,
@@ -528,43 +558,39 @@ export const PelangganView: React.FC<Props> = ({
         return [...prefix, ...monthCells, totalPaidCell, targetCell];
       };
 
-      // Perhitungan rincian KK untuk PDF
-      const pdfMonthlyLunas = Array.from({ length: 12 }, (_, mIdx) => {
-        const mNum = mIdx + 1;
-        return filteredPelanggan.filter(p => {
+      // Perhitungan rincian KK untuk PDF sesuai periode bulan
+      const pdfMonthlyLunas = monthNumbers.map(mNum =>
+        filteredPelanggan.filter(p => {
           const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
           const amount = byr?.jumlah || 0;
           const tarif = getTarifPelangganBulan(p, yearToUse, mNum);
           return amount >= tarif && amount > 0;
-        }).length;
-      });
+        }).length
+      );
 
-      const pdfMonthlyKurang = Array.from({ length: 12 }, (_, mIdx) => {
-        const mNum = mIdx + 1;
-        return filteredPelanggan.filter(p => {
+      const pdfMonthlyKurang = monthNumbers.map(mNum =>
+        filteredPelanggan.filter(p => {
           const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
           const amount = byr?.jumlah || 0;
           const tarif = getTarifPelangganBulan(p, yearToUse, mNum);
           return amount > 0 && amount < tarif;
-        }).length;
-      });
+        }).length
+      );
 
-      const pdfMonthlyBelumBayar = Array.from({ length: 12 }, (_, mIdx) => {
-        const mNum = mIdx + 1;
-        return filteredPelanggan.filter(p => {
+      const pdfMonthlyBelumBayar = monthNumbers.map(mNum =>
+        filteredPelanggan.filter(p => {
           if (!isPelangganTargetDiBulan(p, yearToUse, mNum)) return false;
           const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
           return (byr?.jumlah || 0) === 0;
-        }).length;
-      });
+        }).length
+      );
 
-      const pdfMonthlyPayers = Array.from({ length: 12 }, (_, mIdx) => {
-        const mNum = mIdx + 1;
-        return filteredPelanggan.filter(p => {
+      const pdfMonthlyPayers = monthNumbers.map(mNum =>
+        filteredPelanggan.filter(p => {
           const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
           return (byr?.jumlah || 0) > 0;
-        }).length;
-      });
+        }).length
+      );
 
       const footRows = [
         makeFootRow(
@@ -607,19 +633,19 @@ export const PelangganView: React.FC<Props> = ({
           '% CAPAIAN',
           monthlyPcts.map(pct => (pct > 0 ? `${formatNumberID(pct, 0)}%` : '-')),
           `${formatNumberID(grandTotalPct, 1)}%`,
-          'Capaian Thn'
+          isFullYearRange ? 'Capaian Thn' : 'Capaian Periode'
         ),
       ];
 
       downloadPDF({
-        filename: `Matriks_Pembayaran_Iuran_${activeOPS.kode}_${yearToUse}.pdf`,
-        title: `MATRIKS PEMBAYARAN IURAN WARGA (${yearToUse})`,
-        subtitle: `Organisasi: ${activeOPS.nama} | Target Tagihan Hanya Pelanggan Aktif Sejak Mulai Layanan`,
+        filename: `Matriks_Pembayaran_Iuran_${activeOPS.kode}_${period.fileSuffix}.pdf`,
+        title: `MATRIKS PEMBAYARAN IURAN WARGA (${period.periodLabel.toUpperCase()})`,
+        subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${period.periodLabel} | Target Tagihan Pelanggan Aktif Sejak Mulai Layanan`,
         opsName: activeOPS.nama,
         orientation: 'landscape',
         summaryItems: [
-          { label: `Total Realisasi (${yearToUse})`, value: formatRupiah(grandTotalRealisasi, false) },
-          { label: 'Target Tagihan Setahun', value: formatRupiah(grandTotalTarget, false) },
+          { label: `Total Realisasi (${period.periodLabel})`, value: formatRupiah(grandTotalRealisasi, false) },
+          { label: isFullYearRange ? 'Target Tagihan Setahun' : 'Target Tagihan Periode', value: formatRupiah(grandTotalTarget, false) },
           { label: 'Persentase Realisasi', value: `${formatNumberID(grandTotalPct, 1)}%` },
           {
             label: 'Pelanggan Aktif',
@@ -2347,6 +2373,33 @@ export const PelangganView: React.FC<Props> = ({
         variant="danger"
         onConfirm={handleConfirmBatchDeleteIuran}
         onCancel={() => setIsConfirmDeleteIuranOpen(false)}
+      />
+
+      {/* Modal Pilih Periode Bulan untuk Export PDF */}
+      <ModalExportPDFPeriode
+        isOpen={isExportPDFModalOpen}
+        onClose={() => setIsExportPDFModalOpen(false)}
+        onConfirm={executeExportPDF}
+        title={
+          activeSubTab === 'daftar'
+            ? 'Export PDF Daftar Pelanggan'
+            : 'Export PDF Matriks Iuran Warga'
+        }
+        subtitle={activeOPS.nama}
+        defaultYear={activeSubTab === 'matriks' ? matriksYear : selectedYear}
+        defaultStartMonth={1}
+        defaultEndMonth={12}
+        getPreviewCount={period =>
+          activeSubTab === 'daftar'
+            ? {
+                count: getPelangganForExportPeriod(period).length,
+                unitLabel: 'pelanggan',
+              }
+            : {
+                count: period.endMonth - period.startMonth + 1,
+                unitLabel: 'bulan',
+              }
+        }
       />
     </div>
   );

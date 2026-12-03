@@ -20,6 +20,11 @@ import {
   Filter,
 } from 'lucide-react';
 import { ModalConfirm } from './modals/ModalConfirm';
+import {
+  ModalExportPDFPeriode,
+  ExportPDFPeriod,
+  isDateInExportPeriod,
+} from './modals/ModalExportPDFPeriode';
 import { Pagination } from './Pagination';
 
 interface Props {
@@ -59,6 +64,7 @@ export const PengangkutanView: React.FC<Props> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [itemToDelete, setItemToDelete] = useState<TransaksiPengangkutan | null>(null);
   const [isBatchDeleteConfirmOpen, setIsBatchDeleteConfirmOpen] = useState<boolean>(false);
+  const [isExportPDFModalOpen, setIsExportPDFModalOpen] = useState<boolean>(false);
 
   // Sync with top toolbar year selector
   useEffect(() => {
@@ -286,14 +292,70 @@ export const PengangkutanView: React.FC<Props> = ({
     }
   };
 
-  // Export PDF
+  // Filter data pengangkutan berdasarkan periode export PDF (tetap mengikuti filter OPS, Zona, & Pencarian aktif)
+  const getExportListForPeriod = (period: ExportPDFPeriod) =>
+    opsListOnly.filter(item => {
+      if (!isDateInExportPeriod(item.tanggal, period)) return false;
+      const matchesOPS = filterOPS === 'all' || item.opsId === filterOPS;
+      const matchesZona =
+        filterZona === 'all' ||
+        item.zona === filterZona ||
+        (filterZona !== 'all' && item.zona === 'Semua Zona (1-3)') ||
+        (item.zona &&
+          filterZona &&
+          item.zona.toLowerCase().replace(/\s+/g, '') === filterZona.toLowerCase().replace(/\s+/g, ''));
+      const matchesSearch =
+        (item.hariTanggalLabel && item.hariTanggalLabel.toLowerCase().includes(searchQuery.toLowerCase())) ||
+        (item.armada && item.armada.toLowerCase().includes(searchQuery.toLowerCase())) ||
+        (item.catatan && item.catatan.toLowerCase().includes(searchQuery.toLowerCase())) ||
+        (item.zona && item.zona.toLowerCase().includes(searchQuery.toLowerCase()));
+      return matchesOPS && matchesZona && matchesSearch;
+    });
+
+  // Buka modal pilihan periode sebelum Export PDF
   const handleExportPDF = () => {
-    const periodLabel =
-      filterYear === 'all'
-        ? 'Semua Tahun'
-        : filterMonth === 'all'
-        ? `Tahun ${filterYear}`
-        : `${MONTH_NAMES_ID[Number(filterMonth) - 1]} ${filterYear}`;
+    setIsExportPDFModalOpen(true);
+  };
+
+  // Eksekusi Export PDF sesuai periode mulai bulan - sampai bulan
+  const executeExportPDF = (period: ExportPDFPeriod) => {
+    const exportList = getExportListForPeriod(period);
+    const periodLabel = period.periodLabel;
+
+    const expKarungCampur = exportList.reduce((s, it) => s + (it.karungCampur || 0), 0);
+    const expBeratCampur = exportList.reduce((s, it) => s + (it.beratCampurKg || 0), 0);
+    const expKarungOrganik = exportList.reduce((s, it) => s + (it.karungOrganik || 0), 0);
+    const expBeratOrganik = exportList.reduce((s, it) => s + (it.beratOrganikKg || 0), 0);
+    const expKarungAnorganik = exportList.reduce((s, it) => s + (it.karungAnorganik || 0), 0);
+    const expBeratAnorganik = exportList.reduce((s, it) => s + (it.beratAnorganikKg || 0), 0);
+    const expKarungSemua = Number((expKarungCampur + expKarungOrganik + expKarungAnorganik).toFixed(2));
+    const expBeratSemua = exportList.reduce((s, it) => {
+      if (it.metodeUkur === 'karung') {
+        return s + (it.beratCampurKg || 0) + (it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0);
+      }
+      return s + (it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0);
+    }, 0);
+    const expTotalPelanggan = exportList.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0);
+    const expZ1 = exportList.filter(it => it.zona === 'Zona 1');
+    const expZ2 = exportList.filter(it => it.zona === 'Zona 2');
+    const expZ3 = exportList.filter(it => it.zona === 'Zona 3');
+    const expHasZoned = expZ1.length > 0 || expZ2.length > 0 || expZ3.length > 0;
+    const expAvgZ1 = expZ1.length > 0 ? expZ1.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / expZ1.length : 0;
+    const expAvgZ2 = expZ2.length > 0 ? expZ2.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / expZ2.length : 0;
+    const expAvgZ3 = expZ3.length > 0 ? expZ3.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / expZ3.length : 0;
+
+    let expAvgPelanggan = 0;
+    if (filterZona === 'Zona 1') {
+      expAvgPelanggan = Math.round(expAvgZ1);
+    } else if (filterZona === 'Zona 2') {
+      expAvgPelanggan = Math.round(expAvgZ2);
+    } else if (filterZona === 'Zona 3') {
+      expAvgPelanggan = Math.round(expAvgZ3);
+    } else if ((isRhun || expHasZoned) && expHasZoned) {
+      expAvgPelanggan = Math.round(expAvgZ1 + expAvgZ2 + expAvgZ3);
+    } else {
+      expAvgPelanggan = exportList.length > 0 ? Math.round(expTotalPelanggan / exportList.length) : 0;
+    }
 
     if (isKarungTable) {
       const headers = [
@@ -311,7 +373,7 @@ export const PengangkutanView: React.FC<Props> = ({
         'Total Berat (kg)',
         'Armada',
       ];
-      const rows = filteredList.map((it, idx) => [
+      const rows = exportList.map((it, idx) => [
         idx + 1,
         it.hariTanggalLabel || it.tanggal,
         it.zona || 'Zona 1',
@@ -331,34 +393,34 @@ export const PengangkutanView: React.FC<Props> = ({
           '',
           'TOTAL AKUMULASI',
           '-',
-          `${avgPelangganServed} KK (Rata²)`,
-          totalKarungCampur,
-          formatNumberID(totalBeratCampur, 1),
-          totalKarungOrganik,
-          formatNumberID(totalBeratOrganik, 1),
-          totalKarungAnorganik,
-          formatNumberID(totalBeratAnorganik, 1),
-          totalKarungSemua,
-          `${formatNumberID(totalBeratSemua, 1)} kg`,
-          `${filteredList.length} Rit`,
+          `${expAvgPelanggan} KK (Rata²)`,
+          expKarungCampur,
+          formatNumberID(expBeratCampur, 1),
+          expKarungOrganik,
+          formatNumberID(expBeratOrganik, 1),
+          expKarungAnorganik,
+          formatNumberID(expBeratAnorganik, 1),
+          expKarungSemua,
+          `${formatNumberID(expBeratSemua, 1)} kg`,
+          `${exportList.length} Rit`,
         ],
       ];
 
       downloadPDF({
-        filename: `Data_Sampah_Karung_${activeOPS.kode}_${selectedYear}.pdf`,
+        filename: `Data_Sampah_Karung_${activeOPS.kode}_${period.fileSuffix}.pdf`,
         title: `LAPORAN TRANSAKSI PENGANGKUTAN SAMPAH (METODE KARUNG)`,
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${periodLabel}`,
         opsName: activeOPS.nama,
         orientation: 'landscape',
         summaryItems: [
-          { label: 'Total Frekuensi Angkut', value: `${filteredList.length} Ritase` },
-          { label: 'Total Karung Terangkut', value: `${formatNumberID(totalKarungSemua, 0)} Karung` },
-          { label: 'Total Berat Sampah', value: `${formatNumberID(totalBeratSemua, 1)} Kg (${formatNumberID(totalBeratSemua / 1000, 2)} Ton)` },
+          { label: 'Total Frekuensi Angkut', value: `${exportList.length} Ritase` },
+          { label: 'Total Karung Terangkut', value: `${formatNumberID(expKarungSemua, 0)} Karung` },
+          { label: 'Total Berat Sampah', value: `${formatNumberID(expBeratSemua, 1)} Kg (${formatNumberID(expBeratSemua / 1000, 2)} Ton)` },
           {
             label: 'Rata-rata KK Terlayani',
-            value: (isRhun || hasZonedData) && filterZona === 'all' && hasZonedData
-              ? `${avgPelangganServed} KK (Rata² Z1: ${Math.round(avgZ1)} + Z2: ${Math.round(avgZ2)} + Z3: ${Math.round(avgZ3)})`
-              : `${avgPelangganServed} KK / Rit`,
+            value: (isRhun || expHasZoned) && filterZona === 'all' && expHasZoned
+              ? `${expAvgPelanggan} KK (Rata² Z1: ${Math.round(expAvgZ1)} + Z2: ${Math.round(expAvgZ2)} + Z3: ${Math.round(expAvgZ3)})`
+              : `${expAvgPelanggan} KK / Rit`,
           },
         ],
         headers,
@@ -392,7 +454,7 @@ export const PengangkutanView: React.FC<Props> = ({
         'Total Berat (kg)',
         'Armada',
       ];
-      const rows = filteredList.map((it, idx) => [
+      const rows = exportList.map((it, idx) => [
         idx + 1,
         it.hariTanggalLabel || it.tanggal,
         it.pelangganTerlayani || 0,
@@ -412,37 +474,37 @@ export const PengangkutanView: React.FC<Props> = ({
         formatNumberID((it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0), 1),
         it.armada || resolveArmada(it),
       ]);
-      const totalVolOrg = filteredList.reduce((s, it) => s + (it.volumeOrganikM3 || 0), 0);
-      const totalVolAnorg = filteredList.reduce((s, it) => s + (it.volumeAnorganikM3 || 0), 0);
+      const totalVolOrg = exportList.reduce((s, it) => s + (it.volumeOrganikM3 || 0), 0);
+      const totalVolAnorg = exportList.reduce((s, it) => s + (it.volumeAnorganikM3 || 0), 0);
 
       const footRows = [
         [
           '',
           'TOTAL AKUMULASI',
-          `${avgPelangganServed} KK (Rata²)`,
+          `${expAvgPelanggan} KK (Rata²)`,
           '-',
           '-',
           `${formatNumberID(totalVolOrg, 2)} m³`,
-          `${formatNumberID(totalBeratOrganik, 1)} kg`,
+          `${formatNumberID(expBeratOrganik, 1)} kg`,
           '-',
           `${formatNumberID(totalVolAnorg, 2)} m³`,
-          `${formatNumberID(totalBeratAnorganik, 1)} kg`,
-          `${formatNumberID(totalBeratSemua, 1)} kg`,
-          `${filteredList.length} Rit`,
+          `${formatNumberID(expBeratAnorganik, 1)} kg`,
+          `${formatNumberID(expBeratSemua, 1)} kg`,
+          `${exportList.length} Rit`,
         ],
       ];
 
       downloadPDF({
-        filename: `Data_Sampah_${activeOPS.kode}_${selectedYear}.pdf`,
+        filename: `Data_Sampah_${activeOPS.kode}_${period.fileSuffix}.pdf`,
         title: `LAPORAN TRANSAKSI PENGANGKUTAN SAMPAH OPS`,
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${periodLabel}`,
         opsName: activeOPS.nama,
         orientation: 'landscape',
         summaryItems: [
-          { label: 'Total Frekuensi Angkut', value: `${filteredList.length} Ritase` },
-          { label: 'Total Sampah Organik', value: `${formatNumberID(totalBeratOrganik, 1)} Kg` },
-          { label: 'Total Sampah Anorganik', value: `${formatNumberID(totalBeratAnorganik, 1)} Kg` },
-          { label: 'Total Berat Sampah', value: `${formatNumberID(totalBeratSemua, 1)} Kg (${formatNumberID(totalBeratSemua / 1000, 2)} Ton)` },
+          { label: 'Total Frekuensi Angkut', value: `${exportList.length} Ritase` },
+          { label: 'Total Sampah Organik', value: `${formatNumberID(expBeratOrganik, 1)} Kg` },
+          { label: 'Total Sampah Anorganik', value: `${formatNumberID(expBeratAnorganik, 1)} Kg` },
+          { label: 'Total Berat Sampah', value: `${formatNumberID(expBeratSemua, 1)} Kg (${formatNumberID(expBeratSemua / 1000, 2)} Ton)` },
         ],
         headers,
         rows,
@@ -1270,6 +1332,23 @@ export const PengangkutanView: React.FC<Props> = ({
         confirmText={`Ya, Hapus ${selectedIds.length} Data`}
         onConfirm={handleConfirmBatchDelete}
         onCancel={() => setIsBatchDeleteConfirmOpen(false)}
+      />
+
+      {/* Modal Pilih Periode Bulan untuk Export PDF */}
+      <ModalExportPDFPeriode
+        isOpen={isExportPDFModalOpen}
+        onClose={() => setIsExportPDFModalOpen(false)}
+        onConfirm={executeExportPDF}
+        title="Export PDF Transaksi Sampah"
+        subtitle={activeOPS.nama}
+        defaultYear={filterYear === 'all' ? selectedYear : Number(filterYear) || selectedYear}
+        availableYears={availableYears.map(y => Number(y))}
+        defaultStartMonth={filterMonth === 'all' ? 1 : Number(filterMonth) || 1}
+        defaultEndMonth={filterMonth === 'all' ? 12 : Number(filterMonth) || 12}
+        getPreviewCount={period => ({
+          count: getExportListForPeriod(period).length,
+          unitLabel: 'ritase',
+        })}
       />
     </div>
   );

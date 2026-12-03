@@ -48,6 +48,11 @@ import {
 import { formatNumberID, formatRupiah } from '../utils/format';
 import { BtnCopyGrafik } from './BtnCopyGrafik';
 import { ModalConfirm } from './modals/ModalConfirm';
+import {
+  ModalExportPDFPeriode,
+  ExportPDFPeriod,
+  isDateInExportPeriod,
+} from './modals/ModalExportPDFPeriode';
 
 interface Props {
   jenisList: JenisDaurUlangItem[];
@@ -125,6 +130,7 @@ export const DaurUlangView: React.FC<Props> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [trxToDelete, setTrxToDelete] = useState<TransaksiDaurUlang | null>(null);
   const [isBatchDeleteConfirmOpen, setIsBatchDeleteConfirmOpen] = useState(false);
+  const [isExportPDFModalOpen, setIsExportPDFModalOpen] = useState(false);
 
   // Chart container refs for BtnCopyGrafik
   const chartTrenRef = useRef<HTMLDivElement | null>(null);
@@ -374,14 +380,37 @@ export const DaurUlangView: React.FC<Props> = ({
     setExportOpen(false);
   };
 
+  const getExportDaurUlangForPeriod = (period: ExportPDFPeriod) =>
+    transaksiList.filter(t => {
+      const matchOPS = !activeOPS || activeOPS.id === 'all' || t.opsId === activeOPS.id;
+      return matchOPS && isDateInExportPeriod(t.tanggal, period);
+    });
+
   const handleExportPDF = () => {
+    setExportOpen(false);
+    setIsExportPDFModalOpen(true);
+  };
+
+  const executeExportPDF = (period: ExportPDFPeriod) => {
+    const exportTrx = getExportDaurUlangForPeriod(period);
+    const totalMasukPeriod = exportTrx
+      .filter(t => t.tipe === 'masuk')
+      .reduce((s, t) => s + (t.beratKg || 0), 0);
+    const totalKeluarPeriod = exportTrx
+      .filter(t => t.tipe === 'keluar')
+      .reduce((s, t) => s + (t.beratKg || 0), 0);
+
     const doc = new jsPDF({ orientation: 'landscape' });
     doc.setFontSize(14);
-    doc.text(`LAPORAN SAMPAH DAUR ULANG SIAP JUAL (TAHUN ${selectedYear})`, 14, 15);
+    doc.text(`LAPORAN SAMPAH DAUR ULANG SIAP JUAL (${period.periodLabel.toUpperCase()})`, 14, 15);
     doc.setFontSize(9);
-    doc.text(`Dicetak pada: ${new Date().toLocaleString('id-ID')} | Total Stok: ${formatNumberID(totalStokKg, 1)} kg`, 14, 22);
+    doc.text(
+      `Periode: ${period.periodLabel} | Dicetak: ${new Date().toLocaleString('id-ID')} | Masuk: ${formatNumberID(totalMasukPeriod, 1)} kg | Keluar: ${formatNumberID(totalKeluarPeriod, 1)} kg | Stok Aktif: ${formatNumberID(totalStokKg, 1)} kg`,
+      14,
+      22
+    );
 
-    const bodyData = filteredTransaksi.map((t, idx) => [
+    const bodyData = exportTrx.map((t, idx) => [
       idx + 1,
       t.tanggal,
       t.tipe === 'masuk' ? 'Masuk' : 'Keluar',
@@ -401,8 +430,7 @@ export const DaurUlangView: React.FC<Props> = ({
       headStyles: { fillColor: [13, 72, 72] },
     });
 
-    doc.save(`Laporan_Daur_Ulang_${selectedYear}.pdf`);
-    setExportOpen(false);
+    doc.save(`Laporan_Daur_Ulang_${period.fileSuffix}.pdf`);
   };
 
   return (
@@ -1293,6 +1321,22 @@ export const DaurUlangView: React.FC<Props> = ({
           setIsBatchDeleteConfirmOpen(false);
         }}
         onCancel={() => setIsBatchDeleteConfirmOpen(false)}
+      />
+
+      {/* Modal Pilih Periode Bulan untuk Export PDF */}
+      <ModalExportPDFPeriode
+        isOpen={isExportPDFModalOpen}
+        onClose={() => setIsExportPDFModalOpen(false)}
+        onConfirm={executeExportPDF}
+        title="Export PDF Sampah Daur Ulang"
+        subtitle={activeOPS?.nama || 'Semua OPS'}
+        defaultYear={selectedYear}
+        defaultStartMonth={1}
+        defaultEndMonth={12}
+        getPreviewCount={period => ({
+          count: getExportDaurUlangForPeriod(period).length,
+          unitLabel: 'transaksi',
+        })}
       />
     </div>
   );

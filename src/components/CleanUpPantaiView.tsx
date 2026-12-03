@@ -19,6 +19,11 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { ModalConfirm } from './modals/ModalConfirm';
+import {
+  ModalExportPDFPeriode,
+  ExportPDFPeriod,
+  isDateInExportPeriod,
+} from './modals/ModalExportPDFPeriode';
 import { GrafikCleanUpPantai } from './GrafikCleanUpPantai';
 import { Pagination } from './Pagination';
 
@@ -69,6 +74,7 @@ export const CleanUpPantaiView: React.FC<Props> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [itemToDelete, setItemToDelete] = useState<TransaksiPengangkutan | null>(null);
   const [isBatchDeleteConfirmOpen, setIsBatchDeleteConfirmOpen] = useState<boolean>(false);
+  const [isExportPDFModalOpen, setIsExportPDFModalOpen] = useState<boolean>(false);
 
   // Synchronize when selectedYear changes from top toolbar or when data updates
   useEffect(() => {
@@ -187,14 +193,31 @@ export const CleanUpPantaiView: React.FC<Props> = ({
     downloadCSV(`Clean_Up_Pantai_${filterYear === 'all' ? 'Semua_Tahun' : filterYear}.csv`, headers, rows);
   };
 
-  // Export PDF
+  const getExportCleanUpForPeriod = (period: ExportPDFPeriod) =>
+    cleanupList.filter(item => {
+      if (!isDateInExportPeriod(item.tanggal, period)) return false;
+      const matchesSearch =
+        (item.hariTanggalLabel && item.hariTanggalLabel.toLowerCase().includes(searchQuery.toLowerCase())) ||
+        (item.lokasiPantai && item.lokasiPantai.toLowerCase().includes(searchQuery.toLowerCase())) ||
+        (item.armada && item.armada.toLowerCase().includes(searchQuery.toLowerCase())) ||
+        (item.catatan && item.catatan.toLowerCase().includes(searchQuery.toLowerCase()));
+      return matchesSearch;
+    });
+
+  // Export PDF (Buka pilihan periode bulan)
   const handleExportPDF = () => {
-    const periodLabel =
-      filterYear === 'all'
-        ? 'Semua Tahun'
-        : filterMonth === 'all'
-        ? `Tahun ${filterYear}`
-        : `${MONTH_NAMES_ID[Number(filterMonth) - 1]} ${filterYear}`;
+    setIsExportPDFModalOpen(true);
+  };
+
+  const executeExportPDF = (period: ExportPDFPeriod) => {
+    const exportList = getExportCleanUpForPeriod(period);
+    const periodLabel = period.periodLabel;
+    const expTotalKegiatan = exportList.length;
+    const expTotalRelawan = exportList.reduce((s, it) => s + (it.jumlahRelawan || it.pelangganTerlayani || 0), 0);
+    const expTotalDaurUlang = exportList.reduce((s, it) => s + (it.beratDaurUlangKg || 0), 0);
+    const expTotalPlastik = exportList.reduce((s, it) => s + (it.beratPlastikKg || 0), 0);
+    const expTotalResidu = exportList.reduce((s, it) => s + (it.beratResiduKg || 0), 0);
+    const expTotalSampah = expTotalDaurUlang + expTotalPlastik + expTotalResidu;
 
     const headers = [
       'No',
@@ -210,7 +233,7 @@ export const CleanUpPantaiView: React.FC<Props> = ({
       'Catatan',
     ];
 
-    const rows = filteredList.map((it, idx) => {
+    const rows = exportList.map((it, idx) => {
       const daur = it.beratDaurUlangKg || 0;
       const plastik = it.beratPlastikKg || 0;
       const residu = it.beratResiduKg || 0;
@@ -230,34 +253,34 @@ export const CleanUpPantaiView: React.FC<Props> = ({
       ];
     });
 
-    const totalPanjang = filteredList.reduce((s, it) => s + (it.panjangPesisirMeter || 500), 0);
+    const totalPanjang = exportList.reduce((s, it) => s + (it.panjangPesisirMeter || 500), 0);
     const footRows = [
       [
         '',
         'TOTAL AKUMULASI',
-        `${totalKegiatan} Lokasi/Aksi`,
-        `${formatNumberID(totalRelawan, 0)} Orang`,
+        `${expTotalKegiatan} Lokasi/Aksi`,
+        `${formatNumberID(expTotalRelawan, 0)} Orang`,
         `${formatNumberID(totalPanjang, 0)} m`,
-        `${formatNumberID(totalDaurUlang, 1)} kg`,
-        `${formatNumberID(totalPlastik, 1)} kg`,
-        `${formatNumberID(totalResidu, 1)} kg`,
-        `${formatNumberID(totalSampahCleanUp, 1)} kg`,
+        `${formatNumberID(expTotalDaurUlang, 1)} kg`,
+        `${formatNumberID(expTotalPlastik, 1)} kg`,
+        `${formatNumberID(expTotalResidu, 1)} kg`,
+        `${formatNumberID(expTotalSampah, 1)} kg`,
         '-',
         '-',
       ],
     ];
 
     downloadPDF({
-      filename: `Data_CleanUp_Pantai_${filterYear === 'all' ? 'Semua_Tahun' : filterYear}.pdf`,
+      filename: `Data_CleanUp_Pantai_${period.fileSuffix}.pdf`,
       title: `LAPORAN KEGIATAN CLEAN-UP PANTAI & KONSERVASI PESISIR`,
       subtitle: `Data Mandiri Non-OPS | Periode: ${periodLabel}`,
       opsName: 'Program Konservasi Pesisir & Laut',
       orientation: 'landscape',
       summaryItems: [
-        { label: 'Total Aksi Kegiatan', value: `${totalKegiatan} Kegiatan` },
-        { label: 'Total Relawan Terlibat', value: `${formatNumberID(totalRelawan, 0)} Orang` },
-        { label: 'Total Sampah Pesisir', value: `${formatNumberID(totalSampahCleanUp, 1)} Kg` },
-        { label: 'Plastik & Daur Ulang', value: `${formatNumberID(totalPlastik + totalDaurUlang, 1)} Kg` },
+        { label: 'Total Aksi Kegiatan', value: `${expTotalKegiatan} Kegiatan` },
+        { label: 'Total Relawan Terlibat', value: `${formatNumberID(expTotalRelawan, 0)} Orang` },
+        { label: 'Total Sampah Pesisir', value: `${formatNumberID(expTotalSampah, 1)} Kg` },
+        { label: 'Plastik & Daur Ulang', value: `${formatNumberID(expTotalPlastik + expTotalDaurUlang, 1)} Kg` },
       ],
       headers,
       rows,
@@ -692,6 +715,23 @@ export const CleanUpPantaiView: React.FC<Props> = ({
         confirmText={`Ya, Hapus ${selectedIds.length} Data`}
         onConfirm={handleConfirmBatchDelete}
         onCancel={() => setIsBatchDeleteConfirmOpen(false)}
+      />
+
+      {/* Modal Pilih Periode Bulan untuk Export PDF */}
+      <ModalExportPDFPeriode
+        isOpen={isExportPDFModalOpen}
+        onClose={() => setIsExportPDFModalOpen(false)}
+        onConfirm={executeExportPDF}
+        title="Export PDF Clean-up Pantai"
+        subtitle="Program Konservasi Pesisir & Laut"
+        defaultYear={filterYear === 'all' ? selectedYear : Number(filterYear) || selectedYear}
+        availableYears={availableYears.map(y => Number(y))}
+        defaultStartMonth={filterMonth === 'all' ? 1 : Number(filterMonth) || 1}
+        defaultEndMonth={filterMonth === 'all' ? 12 : Number(filterMonth) || 12}
+        getPreviewCount={period => ({
+          count: getExportCleanUpForPeriod(period).length,
+          unitLabel: 'kegiatan',
+        })}
       />
     </div>
   );

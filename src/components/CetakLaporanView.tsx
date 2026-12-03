@@ -22,6 +22,11 @@ import {
 } from '../utils/format';
 import { downloadPDF } from '../utils/pdfExport';
 import {
+  ModalExportPDFPeriode,
+  ExportPDFPeriod,
+  isDateInExportPeriod,
+} from './modals/ModalExportPDFPeriode';
+import {
   Printer,
   FileText,
   CreditCard,
@@ -56,6 +61,7 @@ export const CetakLaporanView: React.FC<Props> = ({
   const [selectedBulan, setSelectedBulan] = useState<number>(3); // Default Maret
   const [selectedPelangganId, setSelectedPelangganId] = useState<string>('all');
   const [kwitansiBulan, setKwitansiBulan] = useState<number>(3);
+  const [isExportPDFModalOpen, setIsExportPDFModalOpen] = useState<boolean>(false);
 
   const isTahunan = selectedBulan === 0;
   const bulanStr = String(selectedBulan).padStart(2, '0');
@@ -359,90 +365,100 @@ export const CetakLaporanView: React.FC<Props> = ({
   };
 
   const handleExportPDF = () => {
-    if (templateType === 'laporanBulanan') {
-      const titleText = isTahunan
-        ? `LAPORAN TAHUNAN PENGELOLAAN SAMPAH & KEUANGAN`
-        : `LAPORAN BULANAN PENGELOLAAN SAMPAH & KEUANGAN`;
-      const subtitleText = isTahunan
-        ? `Organisasi: ${activeOPS.nama} | Periode: Tahun ${selectedYear} (1 Tahun Penuh)`
-        : `Organisasi: ${activeOPS.nama} | Periode: Bulan ${monthName} ${selectedYear}`;
-      const filenameText = isTahunan
-        ? `Laporan_Tahunan_${activeOPS.kode}_${selectedYear}.pdf`
-        : `Laporan_Bulanan_${activeOPS.kode}_${monthName}_${selectedYear}.pdf`;
+    setIsExportPDFModalOpen(true);
+  };
 
-      // Extra table for Iuran
-      const iuranTable = isTahunan
-        ? {
-            title: `REKAPITULASI TARGET & REALISASI IURAN PER BULAN (TAHUN ${selectedYear})`,
-            headers: [
-              'No',
-              'Bulan',
-              'Target KK',
-              'Target Tagihan (Rp)',
-              'Iuran Terkumpul (Rp)',
-              '% Capaian',
-              'Sisa Tunggakan (Rp)',
-            ],
-            rows: monthlyIuranData.map((m, idx) => [
-              idx + 1,
-              m.namaBulan,
-              `${m.targetWargaCount} KK`,
-              formatRupiah(m.targetTagihan, false),
-              formatRupiah(m.realisasiIuran, false),
-              `${m.persentase.toFixed(1)}%`,
-              m.tunggakan > 0 ? formatRupiah(m.tunggakan, false) : '-',
-            ]),
-            footRows: [
-              [
-                'TOTAL',
-                '1 TAHUN PENUH',
-                `${targetKKPeriode} KK`,
-                formatRupiah(targetTagihanPeriode, false),
-                formatRupiah(realisasiIuranPeriode, false),
-                `${persentasePeriode.toFixed(1)}%`,
-                formatRupiah(tunggakanPeriode, false),
-              ],
-            ],
-          }
-        : {
-            title: `REKAPITULASI TARGET & REALISASI IURAN (BULAN ${monthName.toUpperCase()} ${selectedYear})`,
-            headers: [
-              'Kategori Pelanggan',
-              'Target KK',
-              'Target Tagihan (Rp)',
-              'Iuran Terkumpul (Rp)',
-              '% Realisasi',
-              'Sisa Tunggakan (Rp)',
-            ],
-            rows: [
-              [
-                'Rumah Tangga',
-                `${kategoriBreakdown.rtTargetCount} KK`,
-                formatRupiah(kategoriBreakdown.rtTarget, false),
-                formatRupiah(kategoriBreakdown.rtRealisasi, false),
-                `${kategoriBreakdown.rtPersen.toFixed(1)}%`,
-                formatRupiah(kategoriBreakdown.rtTunggakan, false),
-              ],
-              [
-                'Non Rumah Tangga',
-                `${kategoriBreakdown.nonRtTargetCount} Unit`,
-                formatRupiah(kategoriBreakdown.nonRtTarget, false),
-                formatRupiah(kategoriBreakdown.nonRtRealisasi, false),
-                `${kategoriBreakdown.nonRtPersen.toFixed(1)}%`,
-                formatRupiah(kategoriBreakdown.nonRtTunggakan, false),
-              ],
-            ],
-            footRows: [
-              [
-                'TOTAL AKUMULASI',
-                `${targetKKPeriode} Pelanggan`,
-                formatRupiah(targetTagihanPeriode, false),
-                formatRupiah(realisasiIuranPeriode, false),
-                `${persentasePeriode.toFixed(1)}%`,
-                formatRupiah(tunggakanPeriode, false),
-              ],
-            ],
-          };
+  const executeExportPDF = (period: ExportPDFPeriod) => {
+    const monthNumbers = Array.from(
+      { length: period.endMonth - period.startMonth + 1 },
+      (_, i) => period.startMonth + i
+    );
+    const isSingleMonth = period.startMonth === period.endMonth;
+
+    if (templateType === 'laporanBulanan') {
+      const expHauls = pengangkutanList.filter(p => isDateInExportPeriod(p.tanggal, period));
+      const expKas = kasList.filter(k => isDateInExportPeriod(k.tanggal, period));
+      const expPayments = pembayaranList.filter(
+        b => b.tahun === period.year && b.bulan >= period.startMonth && b.bulan <= period.endMonth
+      );
+
+      const expTotalRit = expHauls.length;
+      const expTotalVolOrg = expHauls.reduce((s, it) => s + (it.volumeOrganikM3 || 0), 0);
+      const expTotalBeratOrg = expHauls.reduce((s, it) => s + (it.beratOrganikKg || 0), 0);
+      const expTotalVolAnorg = expHauls.reduce((s, it) => s + (it.volumeAnorganikM3 || 0), 0);
+      const expTotalBeratAnorg = expHauls.reduce((s, it) => s + (it.beratAnorganikKg || 0), 0);
+      const expTotalSampahKg = expTotalBeratOrg + expTotalBeratAnorg;
+      const expTotalSampahTon = expTotalSampahKg / 1000;
+
+      const expTotalPemasukan = expKas.reduce((s, k) => s + (k.pemasukan || 0), 0);
+      const expTotalPengeluaran = expKas.reduce((s, k) => s + (k.pengeluaran || 0), 0);
+      const expNetKas = expTotalPemasukan - expTotalPengeluaran;
+
+      const expMonthlyIuran = monthNumbers.map(mNum => {
+        const targetPel = relevantPelanggan.filter(p => isPelangganTargetDiBulan(p, period.year, mNum));
+        const targetTagihan = targetPel.reduce((s, p) => s + getTarifPelangganBulan(p, period.year, mNum), 0);
+        const realisasiIuran = expPayments
+          .filter(b => b.bulan === mNum)
+          .reduce((s, b) => s + (b.jumlah || 0), 0);
+        const persentase = targetTagihan > 0 ? (realisasiIuran / targetTagihan) * 100 : 0;
+        const tunggakan = Math.max(0, targetTagihan - realisasiIuran);
+        return {
+          mNum,
+          namaBulan: MONTH_NAMES_ID[mNum - 1],
+          targetWargaCount: targetPel.length,
+          targetTagihan,
+          realisasiIuran,
+          persentase,
+          tunggakan,
+        };
+      });
+
+      const expTargetTagihan = expMonthlyIuran.reduce((s, m) => s + m.targetTagihan, 0);
+      const expRealisasiIuran = expMonthlyIuran.reduce((s, m) => s + m.realisasiIuran, 0);
+      const expPersentaseIuran = expTargetTagihan > 0 ? (expRealisasiIuran / expTargetTagihan) * 100 : 0;
+      const expTunggakanIuran = Math.max(0, expTargetTagihan - expRealisasiIuran);
+      const expTargetKK = isSingleMonth
+        ? expMonthlyIuran[0]?.targetWargaCount || 0
+        : Math.max(...expMonthlyIuran.map(m => m.targetWargaCount), 0);
+
+      const titleText = isSingleMonth
+        ? `LAPORAN BULANAN PENGELOLAAN SAMPAH & KEUANGAN`
+        : `LAPORAN REKAPITULASI PENGELOLAAN SAMPAH & KEUANGAN`;
+      const subtitleText = `Organisasi: ${activeOPS.nama} | Periode: ${period.periodLabel}`;
+      const filenameText = `Laporan_OPS_${activeOPS.kode}_${period.fileSuffix}.pdf`;
+
+      const iuranTable = {
+        title: `REKAPITULASI TARGET & REALISASI IURAN (${period.periodLabel.toUpperCase()})`,
+        headers: [
+          'No',
+          'Bulan',
+          'Target KK',
+          'Target Tagihan (Rp)',
+          'Iuran Terkumpul (Rp)',
+          '% Capaian',
+          'Sisa Tunggakan (Rp)',
+        ],
+        rows: expMonthlyIuran.map((m, idx) => [
+          idx + 1,
+          `${m.namaBulan} ${period.year}`,
+          `${m.targetWargaCount} KK`,
+          formatRupiah(m.targetTagihan, false),
+          formatRupiah(m.realisasiIuran, false),
+          `${m.persentase.toFixed(1)}%`,
+          m.tunggakan > 0 ? formatRupiah(m.tunggakan, false) : '-',
+        ]),
+        footRows: [
+          [
+            'TOTAL',
+            period.periodLabel.toUpperCase(),
+            `${expTargetKK} KK`,
+            formatRupiah(expTargetTagihan, false),
+            formatRupiah(expRealisasiIuran, false),
+            `${expPersentaseIuran.toFixed(1)}%`,
+            formatRupiah(expTunggakanIuran, false),
+          ],
+        ],
+      };
 
       downloadPDF({
         filename: filenameText,
@@ -454,92 +470,96 @@ export const CetakLaporanView: React.FC<Props> = ({
           { label: 'Pelanggan Aktif', value: `${activePelanggan.length} KK` },
           {
             label: 'Total Sampah Terangkut',
-            value: `${formatNumberID(totalSampahKg, 1)} Kg (${formatNumberID(totalSampahTon, 2)} Ton)`,
+            value: `${formatNumberID(expTotalSampahKg, 1)} Kg (${formatNumberID(expTotalSampahTon, 2)} Ton)`,
           },
-          { label: 'Target Tagihan Iuran', value: formatRupiah(targetTagihanPeriode, false) },
+          { label: 'Target Tagihan Iuran', value: formatRupiah(expTargetTagihan, false) },
           {
             label: 'Iuran Terkumpul (Realisasi)',
-            value: `${formatRupiah(realisasiIuranPeriode, false)} (${persentasePeriode.toFixed(1)}%)`,
+            value: `${formatRupiah(expRealisasiIuran, false)} (${expPersentaseIuran.toFixed(1)}%)`,
           },
-          { label: 'Sisa Tunggakan Iuran', value: formatRupiah(tunggakanPeriode, false) },
-          { label: 'Total Pemasukan Kas', value: formatRupiah(totalPemasukan, false) },
-          { label: 'Total Pengeluaran Kas', value: formatRupiah(totalPengeluaran, false) },
-          { label: 'Saldo Akhir Kas', value: formatRupiah(saldoAkhir, false) },
+          { label: 'Sisa Tunggakan Iuran', value: formatRupiah(expTunggakanIuran, false) },
+          { label: 'Total Pemasukan Kas', value: formatRupiah(expTotalPemasukan, false) },
+          { label: 'Total Pengeluaran Kas', value: formatRupiah(expTotalPengeluaran, false) },
+          { label: 'Surplus / Defisit Kas', value: formatRupiah(expNetKas, false) },
         ],
         headers: ['Parameter Pengangkutan', 'Satuan', 'Organik (Hijau)', 'Anorganik (Kuning)', 'Total Akumulasi'],
         rows: [
           [
             'Frekuensi Pengangkutan (Rit)',
             'Ritase',
-            periodHauls.filter(h => h.beratOrganikKg > 0).length,
-            periodHauls.filter(h => h.beratAnorganikKg > 0).length,
-            `${totalRit} Rit`,
+            expHauls.filter(h => h.beratOrganikKg > 0).length,
+            expHauls.filter(h => h.beratAnorganikKg > 0).length,
+            `${expTotalRit} Rit`,
           ],
           [
             'Volume Sampah',
             'm³',
-            formatNumberID(totalVolOrg, 2),
-            formatNumberID(totalVolAnorg, 2),
-            `${formatNumberID(totalVolOrg + totalVolAnorg, 2)} m³`,
+            formatNumberID(expTotalVolOrg, 2),
+            formatNumberID(expTotalVolAnorg, 2),
+            `${formatNumberID(expTotalVolOrg + expTotalVolAnorg, 2)} m³`,
           ],
           [
             'Total Berat Sampah Terangkut',
             'Kg',
-            `${formatNumberID(totalBeratOrg, 1)} kg`,
-            `${formatNumberID(totalBeratAnorg, 1)} kg`,
-            `${formatNumberID(totalSampahKg, 1)} kg`,
+            `${formatNumberID(expTotalBeratOrg, 1)} kg`,
+            `${formatNumberID(expTotalBeratAnorg, 1)} kg`,
+            `${formatNumberID(expTotalSampahKg, 1)} kg`,
           ],
           [
             'Konversi Tonase',
             'Ton',
-            `${formatNumberID(totalBeratOrg / 1000, 2)} Ton`,
-            `${formatNumberID(totalBeratAnorg / 1000, 2)} Ton`,
-            `${formatNumberID(totalSampahTon, 2)} Ton`,
+            `${formatNumberID(expTotalBeratOrg / 1000, 2)} Ton`,
+            `${formatNumberID(expTotalBeratAnorg / 1000, 2)} Ton`,
+            `${formatNumberID(expTotalSampahTon, 2)} Ton`,
           ],
         ],
         extraTables: [
           iuranTable,
           {
-            title: `LAPORAN ARUS KAS OPS (${isTahunan ? `TAHUN ${selectedYear}` : `BULAN ${monthName.toUpperCase()} ${selectedYear}`})`,
+            title: `LAPORAN ARUS KAS OPS (${period.periodLabel.toUpperCase()})`,
             headers: ['Komponen Keuangan', 'Pemasukan (Rp)', 'Pengeluaran (Rp)', 'Surplus / Defisit'],
             rows: [
               [
                 'Total Transaksi Kas Masuk & Keluar',
-                formatRupiah(totalPemasukan, false),
-                formatRupiah(totalPengeluaran, false),
-                formatRupiah(netBulan, false),
+                formatRupiah(expTotalPemasukan, false),
+                formatRupiah(expTotalPengeluaran, false),
+                formatRupiah(expNetKas, false),
               ],
             ],
-            footRows: [['SALDO AKHIR KAS OPS', '-', '-', formatRupiah(saldoAkhir, false)]],
+            footRows: [['SELISIH BERSIH PERIODE', '-', '-', formatRupiah(expNetKas, false)]],
           },
         ],
       });
     } else {
-      const activeKwBulan = isTahunan ? kwitansiBulan : selectedBulan;
-      const kwMonthName = MONTH_NAMES_ID[activeKwBulan - 1];
       const targetCustomers =
         selectedPelangganId === 'all'
           ? relevantPelanggan
           : relevantPelanggan.filter(p => p.id === selectedPelangganId);
 
-      const headers = ['No', 'Nama Pelanggan', 'RT', 'Kategori', 'Tarif/Bln', 'Status Bayar', 'Nominal Dibayar'];
-      const rows = targetCustomers.map((p, idx) => {
-        const pay = pembayaranList.find(b => b.pelangganId === p.id && b.tahun === selectedYear && b.bulan === activeKwBulan);
-        return [
-          idx + 1,
-          p.nama,
-          p.rt || '-',
-          p.kategori,
-          formatRupiah(getTarifPelangganBulan(p, selectedYear, activeKwBulan), false),
-          pay && pay.jumlah > 0 ? 'LUNAS' : 'BELUM BAYAR',
-          pay && pay.jumlah > 0 ? formatRupiah(pay.jumlah, false) : 'Rp 0',
-        ];
+      const headers = ['No', 'Bulan', 'Nama Pelanggan', 'RT', 'Kategori', 'Tarif/Bln', 'Status Bayar', 'Nominal Dibayar'];
+      const rows: (string | number)[][] = [];
+      let rowNo = 1;
+      monthNumbers.forEach(mNum => {
+        const mLabel = `${MONTH_NAMES_ID[mNum - 1]} ${period.year}`;
+        targetCustomers.forEach(p => {
+          const pay = pembayaranList.find(b => b.pelangganId === p.id && b.tahun === period.year && b.bulan === mNum);
+          rows.push([
+            rowNo++,
+            mLabel,
+            p.nama,
+            p.rt || '-',
+            p.kategori,
+            formatRupiah(getTarifPelangganBulan(p, period.year, mNum), false),
+            pay && pay.jumlah > 0 ? 'LUNAS' : 'BELUM BAYAR',
+            pay && pay.jumlah > 0 ? formatRupiah(pay.jumlah, false) : 'Rp 0',
+          ]);
+        });
       });
 
       downloadPDF({
-        filename: `Daftar_Kwitansi_Iuran_${activeOPS.kode}_${kwMonthName}_${selectedYear}.pdf`,
-        title: `REKAP KWITANSI IURAN WARGA (${kwMonthName.toUpperCase()} ${selectedYear})`,
-        subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${kwMonthName} ${selectedYear}`,
+        filename: `Daftar_Kwitansi_Iuran_${activeOPS.kode}_${period.fileSuffix}.pdf`,
+        title: `REKAP KWITANSI IURAN WARGA (${period.periodLabel.toUpperCase()})`,
+        subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${period.periodLabel}`,
         opsName: activeOPS.nama,
         orientation: 'portrait',
         headers,
@@ -1326,6 +1346,26 @@ export const CetakLaporanView: React.FC<Props> = ({
           })()}
         </div>
       )}
+
+      {/* Modal Pilih Periode Bulan untuk Export PDF */}
+      <ModalExportPDFPeriode
+        isOpen={isExportPDFModalOpen}
+        onClose={() => setIsExportPDFModalOpen(false)}
+        onConfirm={executeExportPDF}
+        title={
+          templateType === 'laporanBulanan'
+            ? 'Export PDF Laporan OPS'
+            : 'Export PDF Rekap Kwitansi Iuran'
+        }
+        subtitle={activeOPS.nama}
+        defaultYear={selectedYear}
+        defaultStartMonth={isTahunan ? 1 : selectedBulan}
+        defaultEndMonth={isTahunan ? 12 : selectedBulan}
+        getPreviewCount={period => ({
+          count: period.endMonth - period.startMonth + 1,
+          unitLabel: 'bulan',
+        })}
+      />
     </div>
   );
 };

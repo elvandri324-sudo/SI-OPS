@@ -24,6 +24,11 @@ import {
   Unlock,
 } from 'lucide-react';
 import { ModalConfirm } from './modals/ModalConfirm';
+import {
+  ModalExportPDFPeriode,
+  ExportPDFPeriod,
+  isDateInExportPeriod,
+} from './modals/ModalExportPDFPeriode';
 import { GrafikIuranVsPengeluaran } from './GrafikIuranVsPengeluaran';
 import { Pagination } from './Pagination';
 
@@ -76,6 +81,7 @@ export const KeuanganView: React.FC<Props> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isBatchDeleteConfirmOpen, setIsBatchDeleteConfirmOpen] = useState<boolean>(false);
   const [monthToUnlock, setMonthToUnlock] = useState<number | null>(null);
+  const [isExportPDFModalOpen, setIsExportPDFModalOpen] = useState<boolean>(false);
 
   // Sync with top toolbar year selector
   useEffect(() => {
@@ -277,20 +283,35 @@ export const KeuanganView: React.FC<Props> = ({
     }
   };
 
-  // Export PDF
+  // Filter kas berdasarkan periode export PDF (tetap mengikuti filter OPS, Kategori, & Pencarian)
+  const getExportKasForPeriod = (period: ExportPDFPeriod) =>
+    kasList.filter(item => {
+      if (!isDateInExportPeriod(item.tanggal, period)) return false;
+      const matchesOPS = filterOPS === 'all' || item.opsId === filterOPS;
+      const matchesKat = filterKategori === 'all' || item.kategori === filterKategori;
+      const matchesSearch =
+        item.uraian.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.noBukti.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.kategori.toLowerCase().includes(searchQuery.toLowerCase());
+      return matchesOPS && matchesKat && matchesSearch;
+    });
+
+  // Buka modal pilih periode mulai bulan - sampai bulan sebelum Export PDF
   const handleExportPDF = () => {
-    const periodLabel =
-      filterYear === 'all'
-        ? 'Semua Tahun'
-        : filterMonth === 'all'
-        ? `Tahun ${filterYear}`
-        : `${MONTH_NAMES_ID[Number(filterMonth) - 1]} ${filterYear}`;
+    setIsExportPDFModalOpen(true);
+  };
+
+  // Eksekusi Export PDF sesuai periode bulan terpilih
+  const executeExportPDF = (period: ExportPDFPeriod) => {
+    const periodLabel = period.periodLabel;
+    const exportKas = getExportKasForPeriod(period);
 
     if (activeSubTab === 'bukuKas') {
-      const totalMasuk = filteredKas.reduce((s, k) => s + (k.pemasukan || 0), 0);
-      const totalKeluar = filteredKas.reduce((s, k) => s + (k.pengeluaran || 0), 0);
+      const totalMasuk = exportKas.reduce((s, k) => s + (k.pemasukan || 0), 0);
+      const totalKeluar = exportKas.reduce((s, k) => s + (k.pengeluaran || 0), 0);
       const saldoAkhirKas = totalMasuk - totalKeluar;
 
+      let runningSaldo = 0;
       const headers = [
         'No',
         'Tanggal',
@@ -302,17 +323,20 @@ export const KeuanganView: React.FC<Props> = ({
         'Pengeluaran (Rp)',
         'Saldo (Rp)',
       ];
-      const rows = filteredKas.map((k, idx) => [
-        idx + 1,
-        k.tanggal,
-        k.noBukti,
-        k.kategori,
-        k.uraian,
-        k.jenisKas,
-        k.pemasukan > 0 ? formatRupiah(k.pemasukan, false) : '-',
-        k.pengeluaran > 0 ? formatRupiah(k.pengeluaran, false) : '-',
-        formatRupiah(k.saldo || 0, false),
-      ]);
+      const rows = exportKas.map((k, idx) => {
+        runningSaldo += (k.pemasukan || 0) - (k.pengeluaran || 0);
+        return [
+          idx + 1,
+          k.tanggal,
+          k.noBukti,
+          k.kategori,
+          k.uraian,
+          k.jenisKas,
+          k.pemasukan > 0 ? formatRupiah(k.pemasukan, false) : '-',
+          k.pengeluaran > 0 ? formatRupiah(k.pengeluaran, false) : '-',
+          formatRupiah(runningSaldo, false),
+        ];
+      });
       const footRows = [
         [
           '',
@@ -328,13 +352,13 @@ export const KeuanganView: React.FC<Props> = ({
       ];
 
       downloadPDF({
-        filename: `Buku_Kas_${activeOPS.kode}_${selectedYear}.pdf`,
+        filename: `Buku_Kas_${activeOPS.kode}_${period.fileSuffix}.pdf`,
         title: `BUKU KAS & ARUS KEUANGAN OPERASIONAL`,
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${periodLabel}`,
         opsName: activeOPS.nama,
         orientation: 'landscape',
         summaryItems: [
-          { label: 'Total Transaksi', value: `${filteredKas.length} Transaksi` },
+          { label: 'Total Transaksi', value: `${exportKas.length} Transaksi` },
           { label: 'Total Pemasukan', value: formatRupiah(totalMasuk, false) },
           { label: 'Total Pengeluaran', value: formatRupiah(totalKeluar, false) },
           { label: 'Surplus / Saldo Bersih', value: formatRupiah(saldoAkhirKas, false) },
@@ -344,6 +368,31 @@ export const KeuanganView: React.FC<Props> = ({
         footRows,
       });
     } else if (activeSubTab === 'laporanBulanan') {
+      let runningYearSaldo = 0;
+      const allMonthsForYear = Array.from({ length: 12 }, (_, idx) => {
+        const mNum = idx + 1;
+        const mStr = String(mNum).padStart(2, '0');
+        const items = kasList.filter(k => k.tanggal.startsWith(`${period.year}-${mStr}`));
+        const pemasukan = items.reduce((s, it) => s + (it.pemasukan || 0), 0);
+        const pengeluaran = items.reduce((s, it) => s + (it.pengeluaran || 0), 0);
+        runningYearSaldo += pemasukan - pengeluaran;
+        return {
+          monthNum: mNum,
+          monthName: MONTH_NAMES_ID[idx],
+          transaksiCount: items.length,
+          pemasukan,
+          pengeluaran,
+          netBulanIni: pemasukan - pengeluaran,
+          saldoAkhir: runningYearSaldo,
+        };
+      });
+      const rangeRows = allMonthsForYear.filter(
+        r => r.monthNum >= period.startMonth && r.monthNum <= period.endMonth
+      );
+      const totalPeriodMasuk = rangeRows.reduce((s, r) => s + r.pemasukan, 0);
+      const totalPeriodKeluar = rangeRows.reduce((s, r) => s + r.pengeluaran, 0);
+      const saldoAkhirPeriod = rangeRows[rangeRows.length - 1]?.saldoAkhir || 0;
+
       const headers = [
         'No',
         'Bulan / Periode',
@@ -353,9 +402,9 @@ export const KeuanganView: React.FC<Props> = ({
         'Selisih Bulanan (Rp)',
         'Saldo Akumulasi (Rp)',
       ];
-      const rows = annualReportRows.map((r, idx) => [
+      const rows = rangeRows.map((r, idx) => [
         idx + 1,
-        `${r.monthName} ${selectedYear}`,
+        `${r.monthName} ${period.year}`,
         `${r.transaksiCount} Trx`,
         formatRupiah(r.pemasukan, false),
         formatRupiah(r.pengeluaran, false),
@@ -365,69 +414,84 @@ export const KeuanganView: React.FC<Props> = ({
       const footRows = [
         [
           '',
-          'TOTAL TAHUNAN',
-          '-',
-          formatRupiah(totalYearPemasukan, false),
-          formatRupiah(totalYearPengeluaran, false),
-          formatRupiah(totalYearPemasukan - totalYearPengeluaran, false),
-          formatRupiah(finalYearSaldo, false),
+          'TOTAL PERIODE',
+          `${rangeRows.reduce((s, r) => s + r.transaksiCount, 0)} Trx`,
+          formatRupiah(totalPeriodMasuk, false),
+          formatRupiah(totalPeriodKeluar, false),
+          formatRupiah(totalPeriodMasuk - totalPeriodKeluar, false),
+          formatRupiah(saldoAkhirPeriod, false),
         ],
       ];
 
       downloadPDF({
-        filename: `Laporan_Keuangan_Tahunan_${activeOPS.kode}_${selectedYear}.pdf`,
-        title: `LAPORAN KEUANGAN TAHUNAN (${selectedYear})`,
-        subtitle: `Organisasi: ${activeOPS.nama} | Tahun: ${selectedYear}`,
+        filename: `Laporan_Keuangan_${activeOPS.kode}_${period.fileSuffix}.pdf`,
+        title: `LAPORAN KEUANGAN BULANAN (${periodLabel.toUpperCase()})`,
+        subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${periodLabel}`,
         opsName: activeOPS.nama,
         orientation: 'landscape',
         summaryItems: [
-          { label: 'Total Pemasukan Setahun', value: formatRupiah(totalYearPemasukan, false) },
-          { label: 'Total Pengeluaran Setahun', value: formatRupiah(totalYearPengeluaran, false) },
-          { label: 'Saldo Akhir Tahun', value: formatRupiah(finalYearSaldo, false) },
+          { label: 'Total Pemasukan Periode', value: formatRupiah(totalPeriodMasuk, false) },
+          { label: 'Total Pengeluaran Periode', value: formatRupiah(totalPeriodKeluar, false) },
+          { label: 'Saldo Akumulasi Akhir', value: formatRupiah(saldoAkhirPeriod, false) },
         ],
         headers,
         rows,
         footRows,
       });
     } else {
+      const expPemasukanPerKat = kategoriPemasukanList.map(nama => ({
+        nama,
+        total: exportKas
+          .filter(k => k.pemasukan > 0 && k.kategori === nama)
+          .reduce((s, it) => s + (it.pemasukan || 0), 0),
+      }));
+      const expPengeluaranPerKat = kategoriPengeluaranList.map(nama => ({
+        nama,
+        total: exportKas
+          .filter(k => k.pengeluaran > 0 && k.kategori === nama)
+          .reduce((s, it) => s + (it.pengeluaran || 0), 0),
+      }));
+      const expTotalMasuk = expPemasukanPerKat.reduce((s, it) => s + it.total, 0);
+      const expTotalKeluar = expPengeluaranPerKat.reduce((s, it) => s + it.total, 0);
+
       const headers = ['No', 'Tipe Kas', 'Nama Kategori', 'Total Nominal (Rp)'];
       const rows = [
-        ...pemasukanPerKategori.map((p, idx) => [
+        ...expPemasukanPerKat.map((p, idx) => [
           idx + 1,
           'Pemasukan',
           p.nama,
           formatRupiah(p.total, false),
         ]),
-        ...pengeluaranPerKategori.map((p, idx) => [
-          pemasukanPerKategori.length + idx + 1,
+        ...expPengeluaranPerKat.map((p, idx) => [
+          expPemasukanPerKat.length + idx + 1,
           'Pengeluaran',
           p.nama,
           formatRupiah(p.total, false),
         ]),
       ];
       const footRows = [
-        ['', 'PEMASUKAN', 'TOTAL PEMASUKAN', formatRupiah(totalRekapPemasukan, false)],
-        ['', 'PENGELUARAN', 'TOTAL PENGELUARAN', formatRupiah(totalRekapPengeluaran, false)],
+        ['', 'PEMASUKAN', 'TOTAL PEMASUKAN', formatRupiah(expTotalMasuk, false)],
+        ['', 'PENGELUARAN', 'TOTAL PENGELUARAN', formatRupiah(expTotalKeluar, false)],
         [
           '',
           'SALDO BERSIH',
           'SURPLUS / DEFISIT',
-          formatRupiah(totalRekapPemasukan - totalRekapPengeluaran, false),
+          formatRupiah(expTotalMasuk - expTotalKeluar, false),
         ],
       ];
 
       downloadPDF({
-        filename: `Rekap_Kategori_Kas_${activeOPS.kode}_${selectedYear}.pdf`,
+        filename: `Rekap_Kategori_Kas_${activeOPS.kode}_${period.fileSuffix}.pdf`,
         title: `REKAPITULASI KATEGORI PEMASUKAN & PENGELUARAN KAS`,
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${periodLabel}`,
         opsName: activeOPS.nama,
         orientation: 'portrait',
         summaryItems: [
-          { label: 'Total Pemasukan', value: formatRupiah(totalRekapPemasukan, false) },
-          { label: 'Total Pengeluaran', value: formatRupiah(totalRekapPengeluaran, false) },
+          { label: 'Total Pemasukan', value: formatRupiah(expTotalMasuk, false) },
+          { label: 'Total Pengeluaran', value: formatRupiah(expTotalKeluar, false) },
           {
             label: 'Saldo Bersih',
-            value: formatRupiah(totalRekapPemasukan - totalRekapPengeluaran, false),
+            value: formatRupiah(expTotalMasuk - expTotalKeluar, false),
           },
         ],
         headers,
@@ -1219,6 +1283,36 @@ export const KeuanganView: React.FC<Props> = ({
           setMonthToUnlock(null);
         }}
         onCancel={() => setMonthToUnlock(null)}
+      />
+
+      {/* Modal Pilih Periode Bulan untuk Export PDF */}
+      <ModalExportPDFPeriode
+        isOpen={isExportPDFModalOpen}
+        onClose={() => setIsExportPDFModalOpen(false)}
+        onConfirm={executeExportPDF}
+        title={
+          activeSubTab === 'bukuKas'
+            ? 'Export PDF Buku Kas Umum'
+            : activeSubTab === 'laporanBulanan'
+            ? 'Export PDF Laporan Bulanan Keuangan'
+            : 'Export PDF Rekap Kategori Kas'
+        }
+        subtitle={activeOPS.nama}
+        defaultYear={filterYear === 'all' ? selectedYear : Number(filterYear) || selectedYear}
+        availableYears={availableYears.map(y => Number(y))}
+        defaultStartMonth={filterMonth === 'all' ? 1 : Number(filterMonth) || 1}
+        defaultEndMonth={filterMonth === 'all' ? 12 : Number(filterMonth) || 12}
+        getPreviewCount={period =>
+          activeSubTab === 'laporanBulanan'
+            ? {
+                count: period.endMonth - period.startMonth + 1,
+                unitLabel: 'bulan',
+              }
+            : {
+                count: getExportKasForPeriod(period).length,
+                unitLabel: 'transaksi',
+              }
+        }
       />
     </div>
   );
