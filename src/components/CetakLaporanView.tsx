@@ -71,28 +71,28 @@ export const CetakLaporanView: React.FC<Props> = ({
   // Periode data filtering
   const periodHauls = useMemo(() => {
     if (isTahunan) {
-      return pengangkutanList.filter(p => p.tanggal.startsWith(String(selectedYear)));
+      return (pengangkutanList || []).filter(p => String(p?.tanggal || '').startsWith(String(selectedYear)));
     }
-    return pengangkutanList.filter(p => p.tanggal.startsWith(`${selectedYear}-${bulanStr}`));
+    return (pengangkutanList || []).filter(p => String(p?.tanggal || '').startsWith(`${selectedYear}-${bulanStr}`));
   }, [pengangkutanList, isTahunan, selectedYear, bulanStr]);
 
   const periodKas = useMemo(() => {
     if (isTahunan) {
-      return kasList.filter(k => k.tanggal.startsWith(String(selectedYear)));
+      return (kasList || []).filter(k => String(k?.tanggal || '').startsWith(String(selectedYear)));
     }
-    return kasList.filter(k => k.tanggal.startsWith(`${selectedYear}-${bulanStr}`));
+    return (kasList || []).filter(k => String(k?.tanggal || '').startsWith(`${selectedYear}-${bulanStr}`));
   }, [kasList, isTahunan, selectedYear, bulanStr]);
 
   const periodPayments = useMemo(() => {
     if (isTahunan) {
-      return pembayaranList.filter(b => b.tahun === selectedYear);
+      return (pembayaranList || []).filter(b => Number(b?.tahun) === selectedYear);
     }
-    return pembayaranList.filter(b => b.tahun === selectedYear && b.bulan === selectedBulan);
+    return (pembayaranList || []).filter(b => Number(b?.tahun) === selectedYear && Number(b?.bulan) === selectedBulan);
   }, [pembayaranList, isTahunan, selectedYear, selectedBulan]);
 
   // Customers relevant to active OPS
   const relevantPelanggan = useMemo(() => {
-    return pelangganList.filter(p => activeOPS.id === 'all' || p.opsId === activeOPS.id);
+    return (pelangganList || []).filter(p => p && (activeOPS.id === 'all' || p.opsId === activeOPS.id));
   }, [pelangganList, activeOPS.id]);
 
   const activePelanggan = useMemo(() => {
@@ -101,43 +101,43 @@ export const CetakLaporanView: React.FC<Props> = ({
 
   // Operational metrics for the period
   const totalRit = periodHauls.length;
-  const totalServed = periodHauls.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0);
+  const totalServed = periodHauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0);
 
   const isRhun =
-    (activeOPS.nama || '').toLowerCase().includes('rhun') ||
-    (activeOPS.kode || '').toUpperCase().includes('PR') ||
-    (activeOPS.wilayah || '').toLowerCase().includes('rhun') ||
+    String(activeOPS.nama || '').toLowerCase().includes('rhun') ||
+    String(activeOPS.kode || '').toUpperCase().includes('PR') ||
+    String(activeOPS.wilayah || '').toLowerCase().includes('rhun') ||
     activeOPS.metodeUkurDefault === 'karung';
 
   const z1Hauls = periodHauls.filter(it => it.zona === 'Zona 1');
   const z2Hauls = periodHauls.filter(it => it.zona === 'Zona 2');
   const z3Hauls = periodHauls.filter(it => it.zona === 'Zona 3');
-  const avgZ1 = z1Hauls.length > 0 ? z1Hauls.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / z1Hauls.length : 0;
-  const avgZ2 = z2Hauls.length > 0 ? z2Hauls.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / z2Hauls.length : 0;
-  const avgZ3 = z3Hauls.length > 0 ? z3Hauls.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / z3Hauls.length : 0;
+  const avgZ1 = z1Hauls.length > 0 ? z1Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z1Hauls.length : 0;
+  const avgZ2 = z2Hauls.length > 0 ? z2Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z2Hauls.length : 0;
+  const avgZ3 = z3Hauls.length > 0 ? z3Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z3Hauls.length : 0;
   const hasZonedHauls = z1Hauls.length > 0 || z2Hauls.length > 0 || z3Hauls.length > 0;
 
   const avgServed = (isRhun && hasZonedHauls)
     ? Math.round(avgZ1 + avgZ2 + avgZ3)
     : (totalRit > 0 ? Math.round(totalServed / totalRit) : 0);
 
-  const totalVolOrg = periodHauls.reduce((s, it) => s + (it.volumeOrganikM3 || 0), 0);
-  const totalBeratOrg = periodHauls.reduce((s, it) => s + (it.beratOrganikKg || 0), 0);
-  const totalVolAnorg = periodHauls.reduce((s, it) => s + (it.volumeAnorganikM3 || 0), 0);
-  const totalBeratAnorg = periodHauls.reduce((s, it) => s + (it.beratAnorganikKg || 0), 0);
+  const totalVolOrg = periodHauls.reduce((s, it) => s + (Number(it.volumeOrganikM3) || 0), 0);
+  const totalBeratOrg = periodHauls.reduce((s, it) => s + (Number(it.beratOrganikKg) || 0), 0);
+  const totalVolAnorg = periodHauls.reduce((s, it) => s + (Number(it.volumeAnorganikM3) || 0), 0);
+  const totalBeratAnorg = periodHauls.reduce((s, it) => s + (Number(it.beratAnorganikKg) || 0), 0);
   const totalSampahKg = totalBeratOrg + totalBeratAnorg;
   const totalSampahTon = totalSampahKg / 1000;
 
   // Composition estimates
-  const beratOrganik = (totalSampahKg * komposisiConfig.organikPct) / 100;
-  const beratPlastik = (totalSampahKg * komposisiConfig.plastikPct) / 100;
-  const beratKertas = (totalSampahKg * komposisiConfig.kertasPct) / 100;
-  const beratKaca = (totalSampahKg * komposisiConfig.kacaPct) / 100;
-  const beratLogam = (totalSampahKg * komposisiConfig.logamPct) / 100;
+  const beratOrganik = (totalSampahKg * (Number(komposisiConfig?.organikPct) || 0)) / 100;
+  const beratPlastik = (totalSampahKg * (Number(komposisiConfig?.plastikPct) || 0)) / 100;
+  const beratKertas = (totalSampahKg * (Number(komposisiConfig?.kertasPct) || 0)) / 100;
+  const beratKaca = (totalSampahKg * (Number(komposisiConfig?.kacaPct) || 0)) / 100;
+  const beratLogam = (totalSampahKg * (Number(komposisiConfig?.logamPct) || 0)) / 100;
 
   // Arus kas metrics
-  const totalPemasukan = periodKas.reduce((s, it) => s + (it.pemasukan || 0), 0);
-  const totalPengeluaran = periodKas.reduce((s, it) => s + (it.pengeluaran || 0), 0);
+  const totalPemasukan = periodKas.reduce((s, it) => s + (Number(it.pemasukan) || 0), 0);
+  const totalPengeluaran = periodKas.reduce((s, it) => s + (Number(it.pengeluaran) || 0), 0);
   const netBulan = totalPemasukan - totalPengeluaran;
 
   const lastPeriodKasItem = periodKas[periodKas.length - 1];

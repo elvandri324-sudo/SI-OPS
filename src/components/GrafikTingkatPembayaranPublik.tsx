@@ -52,8 +52,11 @@ export const GrafikTingkatPembayaranPublik: React.FC<Props> = ({
   const [viewMode, setViewMode] = useState<'chart' | 'ops' | 'table'>('chart');
   const chartContainerRef = useRef<HTMLDivElement>(null);
 
+  const effectiveViewMode =
+    viewMode === 'ops' && activeOPS.id !== 'all' ? 'chart' : viewMode;
+
   const relevantPelanggan = useMemo(() => {
-    return pelangganList.filter(p => activeOPS.id === 'all' || p.opsId === activeOPS.id);
+    return (pelangganList || []).filter(p => p && (activeOPS.id === 'all' || p.opsId === activeOPS.id));
   }, [pelangganList, activeOPS.id]);
 
   // O(1) payment lookup map for selected year
@@ -61,8 +64,8 @@ export const GrafikTingkatPembayaranPublik: React.FC<Props> = ({
     const map = new Map<string, PembayaranIuran>();
     for (let i = 0; i < pembayaranList.length; i++) {
       const b = pembayaranList[i];
-      if (b.tahun === selectedYear) {
-        map.set(`${b.pelangganId}_${b.bulan}`, b);
+      if (b && Number(b.tahun) === selectedYear) {
+        map.set(`${b.pelangganId}_${Number(b.bulan)}`, b);
       }
     }
     return map;
@@ -83,7 +86,7 @@ export const GrafikTingkatPembayaranPublik: React.FC<Props> = ({
         targetCount++;
 
         const byr = payMap.get(`${p.id}_${monthNum}`);
-        const amount = byr?.jumlah || 0;
+        const amount = Number(byr?.jumlah) || 0;
         const tarif = getTarifPelangganBulan(p, selectedYear, monthNum);
 
         if (amount >= tarif && amount > 0) {
@@ -116,10 +119,10 @@ export const GrafikTingkatPembayaranPublik: React.FC<Props> = ({
 
   // Per-OPS compliance summary for comparison view
   const perOpsCompliance = useMemo(() => {
-    return opsList
-      .filter(o => o.id !== 'all')
+    return (opsList || [])
+      .filter(o => o && o.id && o.id !== 'all')
       .map(ops => {
-        const opsPelanggan = pelangganList.filter(p => p.opsId === ops.id);
+        const opsPelanggan = (pelangganList || []).filter(p => p && p.opsId === ops.id);
         let totalTagihanSlot = 0;
         let totalLunasSlot = 0;
         let totalBayarSlot = 0;
@@ -130,7 +133,7 @@ export const GrafikTingkatPembayaranPublik: React.FC<Props> = ({
             if (!isPelangganTargetDiBulan(p, selectedYear, m)) continue;
             totalTagihanSlot++;
             const byr = payMap.get(`${p.id}_${m}`);
-            const amount = byr?.jumlah || 0;
+            const amount = Number(byr?.jumlah) || 0;
             const tarif = getTarifPelangganBulan(p, selectedYear, m);
             if (amount >= tarif && amount > 0) {
               totalLunasSlot++;
@@ -146,11 +149,12 @@ export const GrafikTingkatPembayaranPublik: React.FC<Props> = ({
         const tingkatLunasPct =
           totalTagihanSlot > 0 ? Number(((totalLunasSlot / totalTagihanSlot) * 100).toFixed(1)) : 0;
 
+        const safeNama = String(ops.nama || ops.kode || ops.id || 'OPS');
         return {
           id: ops.id,
-          kode: ops.kode,
-          nama: ops.nama.replace(/^OPS\s+/i, ''),
-          namaLengkap: ops.nama,
+          kode: String(ops.kode || 'OPS'),
+          nama: safeNama.replace(/^OPS\s+/i, ''),
+          namaLengkap: safeNama,
           pelangganAktif: opsPelanggan.filter(p => p.status === 'Aktif').length,
           tingkatBayarPct,
           tingkatLunasPct,
@@ -278,7 +282,7 @@ export const GrafikTingkatPembayaranPublik: React.FC<Props> = ({
               type="button"
               onClick={() => setViewMode('chart')}
               className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer ${
-                viewMode === 'chart'
+                effectiveViewMode === 'chart'
                   ? 'bg-white text-emerald-900 shadow-2xs font-bold'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -291,7 +295,7 @@ export const GrafikTingkatPembayaranPublik: React.FC<Props> = ({
                 type="button"
                 onClick={() => setViewMode('ops')}
                 className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer ${
-                  viewMode === 'ops'
+                  effectiveViewMode === 'ops'
                     ? 'bg-white text-emerald-900 shadow-2xs font-bold'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -304,7 +308,7 @@ export const GrafikTingkatPembayaranPublik: React.FC<Props> = ({
               type="button"
               onClick={() => setViewMode('table')}
               className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer ${
-                viewMode === 'table'
+                effectiveViewMode === 'table'
                   ? 'bg-white text-emerald-900 shadow-2xs font-bold'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -400,7 +404,7 @@ export const GrafikTingkatPembayaranPublik: React.FC<Props> = ({
       </div>
 
       {/* Main Chart / OPS Comparison / Table */}
-      {viewMode === 'chart' && (
+      {effectiveViewMode === 'chart' && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
             <div className="flex items-center gap-1.5">
@@ -515,7 +519,7 @@ export const GrafikTingkatPembayaranPublik: React.FC<Props> = ({
         </div>
       )}
 
-      {viewMode === 'ops' && activeOPS.id === 'all' && (
+      {effectiveViewMode === 'ops' && activeOPS.id === 'all' && (
         <div className="space-y-4">
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -573,7 +577,7 @@ export const GrafikTingkatPembayaranPublik: React.FC<Props> = ({
         </div>
       )}
 
-      {viewMode === 'table' && (
+      {effectiveViewMode === 'table' && (
         <div className="overflow-x-auto border border-slate-200 rounded-xl">
           <table className="w-full text-xs text-left border-collapse">
             <thead className="bg-slate-900 text-white uppercase text-[10px] tracking-wider">

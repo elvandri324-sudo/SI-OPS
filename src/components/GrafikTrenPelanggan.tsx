@@ -66,24 +66,27 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
 
       // Pelanggan yang mulai ikut layanan di bulan ini
       const baru = relevantPelanggan.filter(p => {
-        if (!p.tanggalMulai) return false;
-        return p.tanggalMulai.startsWith(monthPrefix);
+        const mulai = String(p?.tanggalMulai || '');
+        if (!mulai) return false;
+        return mulai.startsWith(monthPrefix);
       }).length;
 
       // Pelanggan yang berhenti di bulan ini
       const berhenti = relevantPelanggan.filter(p => {
-        if (p.status !== 'Berhenti' || !p.tanggalBerhenti) return false;
-        return p.tanggalBerhenti.startsWith(monthPrefix);
+        const tglBerhenti = String(p?.tanggalBerhenti || '');
+        if (p.status !== 'Berhenti' || !tglBerhenti) return false;
+        return tglBerhenti.startsWith(monthPrefix);
       }).length;
 
       // Pelanggan aktif kumulatif pada akhir bulan ini
       const aktifKumulatif = relevantPelanggan.filter(p => {
-        const mulai = p.tanggalMulai || `${selectedYear}-01-01`;
+        const mulai = String(p?.tanggalMulai || '') || `${selectedYear}-01-01`;
         const hasStarted = mulai <= `${selectedYear}-${monthStr}-31`;
         if (!hasStarted) return false;
 
-        if (p.status === 'Berhenti' && p.tanggalBerhenti) {
-          const hasStopped = p.tanggalBerhenti <= `${selectedYear}-${monthStr}-31`;
+        const tglBerhenti = String(p?.tanggalBerhenti || '');
+        if (p.status === 'Berhenti' && tglBerhenti) {
+          const hasStopped = tglBerhenti <= `${selectedYear}-${monthStr}-31`;
           return !hasStopped;
         }
         return true;

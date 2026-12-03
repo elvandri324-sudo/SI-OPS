@@ -80,16 +80,21 @@ export const PengangkutanView: React.FC<Props> = ({
     setCurrentPage(1);
   }, [filterYear, filterMonth, filterOPS, filterZona, formatViewMode, searchQuery]);
 
+  // Reset filterOPS setiap kali unit OPS aktif berubah agar tidak tertinggal filter lama
+  useEffect(() => {
+    setFilterOPS('all');
+  }, [activeOPS.id]);
+
   // Deteksi khusus OPS Pulau Rhun
   const isRhun =
-    (activeOPS.nama || '').toLowerCase().includes('rhun') ||
-    (activeOPS.kode || '').toUpperCase().includes('PR') ||
-    (activeOPS.wilayah || '').toLowerCase().includes('rhun') ||
+    String(activeOPS.nama || '').toLowerCase().includes('rhun') ||
+    String(activeOPS.kode || '').toUpperCase().includes('PR') ||
+    String(activeOPS.wilayah || '').toLowerCase().includes('rhun') ||
     activeOPS.metodeUkurDefault === 'karung';
 
   // Hapus clean-up pantai dari Transaksi Sampah OPS (Clean-up Pantai sudah memiliki menu tersendiri)
   const opsListOnly = pengangkutanList.filter(
-    item => (item.sumberSampah || 'Pemukiman') !== 'Clean-up Pantai'
+    item => item && (item.sumberSampah || 'Pemukiman') !== 'Clean-up Pantai'
   );
 
   // Daftar tahun unik (termasuk 2025 dan tahun yang ada di database)
@@ -98,31 +103,35 @@ export const PengangkutanView: React.FC<Props> = ({
       String(selectedYear),
       '2026',
       '2025',
-      ...opsListOnly.map(it => it.tanggal?.slice(0, 4)).filter(Boolean),
+      ...opsListOnly.map(it => String(it?.tanggal || '').slice(0, 4)).filter(Boolean),
     ])
   ).sort((a, b) => b.localeCompare(a));
 
   // Filter (Tampilkan semua data walaupun diinput sebelum tahun 2026 jika filterYear === 'all')
   const filteredList = opsListOnly.filter(item => {
-    const matchesYear = filterYear === 'all' || item.tanggal.startsWith(filterYear);
+    const tgl = String(item.tanggal || '');
+    const zonaStr = String(item.zona || '');
+    const q = searchQuery.toLowerCase();
+    const matchesYear = filterYear === 'all' || tgl.startsWith(filterYear);
     const matchesMonth =
       filterMonth === 'all' ||
       (filterYear === 'all'
-        ? item.tanggal.slice(5, 7) === filterMonth
-        : item.tanggal.startsWith(`${filterYear}-${filterMonth}`));
-    const matchesOPS = filterOPS === 'all' || item.opsId === filterOPS;
+        ? tgl.slice(5, 7) === filterMonth
+        : tgl.startsWith(`${filterYear}-${filterMonth}`));
+    const matchesOPS = activeOPS.id !== 'all' || filterOPS === 'all' || item.opsId === filterOPS;
     const matchesZona =
       filterZona === 'all' ||
-      item.zona === filterZona ||
-      (filterZona !== 'all' && item.zona === 'Semua Zona (1-3)') ||
-      (item.zona &&
+      zonaStr === filterZona ||
+      (filterZona !== 'all' && zonaStr === 'Semua Zona (1-3)') ||
+      (zonaStr &&
         filterZona &&
-        item.zona.toLowerCase().replace(/\s+/g, '') === filterZona.toLowerCase().replace(/\s+/g, ''));
+        zonaStr.toLowerCase().replace(/\s+/g, '') === filterZona.toLowerCase().replace(/\s+/g, ''));
     const matchesSearch =
-      (item.hariTanggalLabel && item.hariTanggalLabel.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (item.armada && item.armada.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (item.catatan && item.catatan.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (item.zona && item.zona.toLowerCase().includes(searchQuery.toLowerCase()));
+      !q ||
+      String(item.hariTanggalLabel || '').toLowerCase().includes(q) ||
+      String(item.armada || '').toLowerCase().includes(q) ||
+      String(item.catatan || '').toLowerCase().includes(q) ||
+      zonaStr.toLowerCase().includes(q);
     return matchesYear && matchesMonth && matchesOPS && matchesZona && matchesSearch;
   });
 
@@ -159,20 +168,20 @@ export const PengangkutanView: React.FC<Props> = ({
   };
 
   // Metrics for Totals
-  const totalKarungCampur = filteredList.reduce((s, it) => s + (it.karungCampur || 0), 0);
-  const totalBeratCampur = filteredList.reduce((s, it) => s + (it.beratCampurKg || 0), 0);
-  const totalKarungOrganik = filteredList.reduce((s, it) => s + (it.karungOrganik || 0), 0);
-  const totalBeratOrganik = filteredList.reduce((s, it) => s + (it.beratOrganikKg || 0), 0);
-  const totalKarungAnorganik = filteredList.reduce((s, it) => s + (it.karungAnorganik || 0), 0);
-  const totalBeratAnorganik = filteredList.reduce((s, it) => s + (it.beratAnorganikKg || 0), 0);
+  const totalKarungCampur = filteredList.reduce((s, it) => s + (Number(it.karungCampur) || 0), 0);
+  const totalBeratCampur = filteredList.reduce((s, it) => s + (Number(it.beratCampurKg) || 0), 0);
+  const totalKarungOrganik = filteredList.reduce((s, it) => s + (Number(it.karungOrganik) || 0), 0);
+  const totalBeratOrganik = filteredList.reduce((s, it) => s + (Number(it.beratOrganikKg) || 0), 0);
+  const totalKarungAnorganik = filteredList.reduce((s, it) => s + (Number(it.karungAnorganik) || 0), 0);
+  const totalBeratAnorganik = filteredList.reduce((s, it) => s + (Number(it.beratAnorganikKg) || 0), 0);
   const totalKarungSemua = totalKarungCampur + totalKarungOrganik + totalKarungAnorganik;
   const totalBeratSemua = filteredList.reduce((s, it) => {
     if (it.metodeUkur === 'karung') {
-      return s + (it.beratCampurKg || 0) + (it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0);
+      return s + (Number(it.beratCampurKg) || 0) + (Number(it.beratOrganikKg) || 0) + (Number(it.beratAnorganikKg) || 0);
     }
-    return s + (it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0);
+    return s + (Number(it.beratOrganikKg) || 0) + (Number(it.beratAnorganikKg) || 0);
   }, 0);
-  const totalPelangganServed = filteredList.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0);
+  const totalPelangganServed = filteredList.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0);
 
   // Perhitungan Rata-rata Pelanggan Terlayani khusus Pulau Rhun: Rata-rata Zona 1 + Rata-rata Zona 2 + Rata-rata Zona 3
   const z1Items = filteredList.filter(it => it.zona === 'Zona 1');
@@ -180,9 +189,9 @@ export const PengangkutanView: React.FC<Props> = ({
   const z3Items = filteredList.filter(it => it.zona === 'Zona 3');
   const hasZonedData = z1Items.length > 0 || z2Items.length > 0 || z3Items.length > 0;
 
-  const avgZ1 = z1Items.length > 0 ? z1Items.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / z1Items.length : 0;
-  const avgZ2 = z2Items.length > 0 ? z2Items.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / z2Items.length : 0;
-  const avgZ3 = z3Items.length > 0 ? z3Items.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / z3Items.length : 0;
+  const avgZ1 = z1Items.length > 0 ? z1Items.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z1Items.length : 0;
+  const avgZ2 = z2Items.length > 0 ? z2Items.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z2Items.length : 0;
+  const avgZ3 = z3Items.length > 0 ? z3Items.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z3Items.length : 0;
 
   let avgPelangganServed = 0;
   if (filterZona === 'Zona 1') {

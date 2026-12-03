@@ -93,17 +93,23 @@ export const PublicWebsiteView: React.FC<Props> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [komposisiPieMode, setKomposisiPieMode] = useState<'komposisi' | 'plastik'>('komposisi');
 
+  const safeOpsList = useMemo(
+    () => (opsList || []).filter(o => o && o.id && o.id !== 'all'),
+    [opsList]
+  );
+
   const availableYears = useMemo(() => {
     const years = new Set<number>([2025, 2026]);
     pembayaranList.forEach(b => {
-      if (b.tahun >= 2020 && b.tahun <= 2035) years.add(b.tahun);
+      const y = Number(b?.tahun);
+      if (y >= 2020 && y <= 2035) years.add(y);
     });
     pengangkutanList.forEach(p => {
-      const y = Number(p.tanggal?.slice(0, 4));
+      const y = Number(String(p?.tanggal || '').slice(0, 4));
       if (y >= 2020 && y <= 2035) years.add(y);
     });
     cleanupList.forEach(c => {
-      const y = Number(c.tanggal?.slice(0, 4));
+      const y = Number(String(c?.tanggal || '').slice(0, 4));
       if (y >= 2020 && y <= 2035) years.add(y);
     });
     return Array.from(years).sort((a, b) => b - a);
@@ -111,8 +117,8 @@ export const PublicWebsiteView: React.FC<Props> = ({
 
   const activeOPS: OPSProfile = useMemo(() => {
     if (selectedOpsId === 'all') return ALL_OPS_PROFILE;
-    return opsList.find(o => o.id === selectedOpsId) || ALL_OPS_PROFILE;
-  }, [selectedOpsId, opsList]);
+    return safeOpsList.find(o => o.id === selectedOpsId) || ALL_OPS_PROFILE;
+  }, [selectedOpsId, safeOpsList]);
 
   const filteredPelanggan = useMemo(() => {
     if (selectedOpsId === 'all') return pelangganList;
@@ -132,7 +138,7 @@ export const PublicWebsiteView: React.FC<Props> = ({
   const filteredDaurUlang = useMemo(() => {
     return transaksiDaurUlangList.filter(t => {
       const matchOps = selectedOpsId === 'all' || t.opsId === selectedOpsId;
-      const matchYear = t.tanggal?.startsWith(String(selectedYear));
+      const matchYear = String(t?.tanggal || '').startsWith(String(selectedYear));
       return matchOps && matchYear;
     });
   }, [transaksiDaurUlangList, selectedOpsId, selectedYear]);
@@ -152,15 +158,15 @@ export const PublicWebsiteView: React.FC<Props> = ({
       .filter(p => p.kategori === 'Rumah Tangga')
       .reduce((sum, p) => {
         const j = Number(p.jumlahPenghuniRumah || p.jumlahAnggotaKeluarga);
-        return sum + (j > 0 ? j : 4);
+        return sum + (Number.isFinite(j) && j > 0 ? j : 4);
       }, 0);
 
     // Compliance rate for selectedYear (KK paying vs target KK across 12 months)
     const payMap = new Map<string, PembayaranIuran>();
     for (let i = 0; i < filteredPembayaran.length; i++) {
       const b = filteredPembayaran[i];
-      if (b.tahun === selectedYear) {
-        payMap.set(`${b.pelangganId}_${b.bulan}`, b);
+      if (Number(b?.tahun) === selectedYear) {
+        payMap.set(`${b.pelangganId}_${Number(b.bulan)}`, b);
       }
     }
 
@@ -174,7 +180,7 @@ export const PublicWebsiteView: React.FC<Props> = ({
         if (!isPelangganTargetDiBulan(p, selectedYear, m)) continue;
         totalTargetSlots++;
         const byr = payMap.get(`${p.id}_${m}`);
-        const amt = byr?.jumlah || 0;
+        const amt = Number(byr?.jumlah) || 0;
         const tarif = getTarifPelangganBulan(p, selectedYear, m);
         if (amt >= tarif && amt > 0) {
           totalLunasSlots++;
@@ -189,31 +195,35 @@ export const PublicWebsiteView: React.FC<Props> = ({
     const tingkatLunasPct = totalTargetSlots > 0 ? (totalLunasSlots / totalTargetSlots) * 100 : 0;
 
     // Waste hauled in selectedYear
-    const yearHauls = filteredPengangkutan.filter(p => p.tanggal?.startsWith(String(selectedYear)));
+    const yearHauls = filteredPengangkutan.filter(p => String(p?.tanggal || '').startsWith(String(selectedYear)));
     const totalBeratKg = yearHauls.reduce((s, it) => {
-      const orgAnorg = (it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0);
-      return s + (orgAnorg > 0 ? orgAnorg : it.beratCampurKg || 0);
+      const orgAnorg = (Number(it.beratOrganikKg) || 0) + (Number(it.beratAnorganikKg) || 0);
+      return s + (orgAnorg > 0 ? orgAnorg : Number(it.beratCampurKg) || 0);
     }, 0);
     const totalVolumeM3 = yearHauls.reduce(
-      (s, it) => s + (it.volumeOrganikM3 || 0) + (it.volumeAnorganikM3 || 0),
+      (s, it) => s + (Number(it.volumeOrganikM3) || 0) + (Number(it.volumeAnorganikM3) || 0),
       0
     );
 
     // Clean-up Pantai in selectedYear
-    const yearCleanups = cleanupList.filter(c => c.tanggal?.startsWith(String(selectedYear)));
+    const yearCleanups = cleanupList.filter(c => String(c?.tanggal || '').startsWith(String(selectedYear)));
     const totalCleanupKg = yearCleanups.reduce(
-      (s, it) => s + (it.beratDaurUlangKg || 0) + (it.beratPlastikKg || 0) + (it.beratResiduKg || 0),
+      (s, it) =>
+        s +
+        (Number(it.beratDaurUlangKg) || 0) +
+        (Number(it.beratPlastikKg) || 0) +
+        (Number(it.beratResiduKg) || 0),
       0
     );
     const totalRelawan = yearCleanups.reduce(
-      (s, it) => s + (it.jumlahRelawan || it.pelangganTerlayani || 0),
+      (s, it) => s + (Number(it.jumlahRelawan) || Number(it.pelangganTerlayani) || 0),
       0
     );
 
     // Daur Ulang weight in selectedYear (Kg only, no Rupiah)
     const totalDaurUlangMasukKg = filteredDaurUlang
       .filter(t => t.tipe === 'masuk')
-      .reduce((s, t) => s + (t.beratKg || 0), 0);
+      .reduce((s, t) => s + (Number(t.beratKg) || 0), 0);
 
     return {
       totalPelanggan,
@@ -236,36 +246,40 @@ export const PublicWebsiteView: React.FC<Props> = ({
     () =>
       computePelangganTerlayaniStats(
         activeOPS,
-        opsList,
+        safeOpsList,
         pelangganList,
         pengangkutanList,
         selectedYear
       ),
-    [activeOPS, opsList, pelangganList, pengangkutanList, selectedYear]
+    [activeOPS, safeOpsList, pelangganList, pengangkutanList, selectedYear]
   );
 
   // Komposisi 7 Fraksi & 7 Polimer Plastik (Non-financial weights)
   const komposisiBreakdown = useMemo(() => {
-    const totalSampahKg = kpi.totalBeratKg;
+    const totalSampahKg = Number(kpi.totalBeratKg) || 0;
+    const pct = (v: unknown) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : 0;
+    };
     const fraksi = [
-      { name: 'Organik', value: Number(((totalSampahKg * komposisiConfig.organikPct) / 100).toFixed(1)), pct: komposisiConfig.organikPct, color: '#10b981' },
-      { name: 'Plastik', value: Number(((totalSampahKg * komposisiConfig.plastikPct) / 100).toFixed(1)), pct: komposisiConfig.plastikPct, color: '#eab308' },
-      { name: 'Kertas', value: Number(((totalSampahKg * komposisiConfig.kertasPct) / 100).toFixed(1)), pct: komposisiConfig.kertasPct, color: '#3b82f6' },
-      { name: 'Popok & Pembalut', value: Number(((totalSampahKg * komposisiConfig.popokPembalutPct) / 100).toFixed(1)), pct: komposisiConfig.popokPembalutPct, color: '#f43f5e' },
-      { name: 'Lain-lain', value: Number(((totalSampahKg * komposisiConfig.lainnyaPct) / 100).toFixed(1)), pct: komposisiConfig.lainnyaPct, color: '#475569' },
-      { name: 'Logam', value: Number(((totalSampahKg * komposisiConfig.logamPct) / 100).toFixed(1)), pct: komposisiConfig.logamPct, color: '#f97316' },
-      { name: 'Kaca', value: Number(((totalSampahKg * komposisiConfig.kacaPct) / 100).toFixed(1)), pct: komposisiConfig.kacaPct, color: '#06b6d4' },
+      { name: 'Organik', value: Number(((totalSampahKg * pct(komposisiConfig?.organikPct)) / 100).toFixed(1)), pct: pct(komposisiConfig?.organikPct), color: '#10b981' },
+      { name: 'Plastik', value: Number(((totalSampahKg * pct(komposisiConfig?.plastikPct)) / 100).toFixed(1)), pct: pct(komposisiConfig?.plastikPct), color: '#eab308' },
+      { name: 'Kertas', value: Number(((totalSampahKg * pct(komposisiConfig?.kertasPct)) / 100).toFixed(1)), pct: pct(komposisiConfig?.kertasPct), color: '#3b82f6' },
+      { name: 'Popok & Pembalut', value: Number(((totalSampahKg * pct(komposisiConfig?.popokPembalutPct)) / 100).toFixed(1)), pct: pct(komposisiConfig?.popokPembalutPct), color: '#f43f5e' },
+      { name: 'Lain-lain', value: Number(((totalSampahKg * pct(komposisiConfig?.lainnyaPct)) / 100).toFixed(1)), pct: pct(komposisiConfig?.lainnyaPct), color: '#475569' },
+      { name: 'Logam', value: Number(((totalSampahKg * pct(komposisiConfig?.logamPct)) / 100).toFixed(1)), pct: pct(komposisiConfig?.logamPct), color: '#f97316' },
+      { name: 'Kaca', value: Number(((totalSampahKg * pct(komposisiConfig?.kacaPct)) / 100).toFixed(1)), pct: pct(komposisiConfig?.kacaPct), color: '#06b6d4' },
     ];
 
-    const totalPlastikKg = (totalSampahKg * komposisiConfig.plastikPct) / 100;
+    const totalPlastikKg = (totalSampahKg * pct(komposisiConfig?.plastikPct)) / 100;
     const plastik = [
-      { name: 'PP (5)', value: Number(((totalPlastikKg * komposisiConfig.ppPct) / 100).toFixed(1)), pct: komposisiConfig.ppPct, color: '#db2777' },
-      { name: 'LDPE (4)', value: Number(((totalPlastikKg * komposisiConfig.ldpePct) / 100).toFixed(1)), pct: komposisiConfig.ldpePct, color: '#7c3aed' },
-      { name: 'Multilayer (7)', value: Number(((totalPlastikKg * komposisiConfig.plastikLainPct) / 100).toFixed(1)), pct: komposisiConfig.plastikLainPct, color: '#64748b' },
-      { name: 'PET (1)', value: Number(((totalPlastikKg * komposisiConfig.petPct) / 100).toFixed(1)), pct: komposisiConfig.petPct, color: '#0284c7' },
-      { name: 'HDPE (2)', value: Number(((totalPlastikKg * komposisiConfig.hdpePct) / 100).toFixed(1)), pct: komposisiConfig.hdpePct, color: '#059669' },
-      { name: 'PVC (3)', value: Number(((totalPlastikKg * komposisiConfig.pvcPct) / 100).toFixed(1)), pct: komposisiConfig.pvcPct, color: '#d97706' },
-      { name: 'PS (6)', value: Number(((totalPlastikKg * komposisiConfig.psPct) / 100).toFixed(1)), pct: komposisiConfig.psPct, color: '#ea580c' },
+      { name: 'PP (5)', value: Number(((totalPlastikKg * pct(komposisiConfig?.ppPct)) / 100).toFixed(1)), pct: pct(komposisiConfig?.ppPct), color: '#db2777' },
+      { name: 'LDPE (4)', value: Number(((totalPlastikKg * pct(komposisiConfig?.ldpePct)) / 100).toFixed(1)), pct: pct(komposisiConfig?.ldpePct), color: '#7c3aed' },
+      { name: 'Multilayer (7)', value: Number(((totalPlastikKg * pct(komposisiConfig?.plastikLainPct)) / 100).toFixed(1)), pct: pct(komposisiConfig?.plastikLainPct), color: '#64748b' },
+      { name: 'PET (1)', value: Number(((totalPlastikKg * pct(komposisiConfig?.petPct)) / 100).toFixed(1)), pct: pct(komposisiConfig?.petPct), color: '#0284c7' },
+      { name: 'HDPE (2)', value: Number(((totalPlastikKg * pct(komposisiConfig?.hdpePct)) / 100).toFixed(1)), pct: pct(komposisiConfig?.hdpePct), color: '#059669' },
+      { name: 'PVC (3)', value: Number(((totalPlastikKg * pct(komposisiConfig?.pvcPct)) / 100).toFixed(1)), pct: pct(komposisiConfig?.pvcPct), color: '#d97706' },
+      { name: 'PS (6)', value: Number(((totalPlastikKg * pct(komposisiConfig?.psPct)) / 100).toFixed(1)), pct: pct(komposisiConfig?.psPct), color: '#ea580c' },
     ];
 
     return { totalSampahKg, totalPlastikKg, fraksi, plastik };
@@ -278,13 +292,15 @@ export const PublicWebsiteView: React.FC<Props> = ({
     cats.forEach(c => map.set(c, { kategori: c, masukKg: 0, keluarKg: 0 }));
 
     filteredDaurUlang.forEach(t => {
-      const entry = map.get(t.kategori) || { kategori: t.kategori, masukKg: 0, keluarKg: 0 };
+      const kat = (t.kategori || 'Lainnya') as KategoriDaurUlang;
+      const entry = map.get(kat) || { kategori: kat, masukKg: 0, keluarKg: 0 };
+      const berat = Number(t.beratKg) || 0;
       if (t.tipe === 'masuk') {
-        entry.masukKg += t.beratKg || 0;
+        entry.masukKg += berat;
       } else {
-        entry.keluarKg += t.beratKg || 0;
+        entry.keluarKg += berat;
       }
-      map.set(t.kategori, entry);
+      map.set(kat, entry);
     });
 
     return Array.from(map.values()).filter(d => d.masukKg > 0 || d.keluarKg > 0);
@@ -481,7 +497,7 @@ export const PublicWebsiteView: React.FC<Props> = ({
                       className="w-full min-h-[52px] px-4 py-3 bg-white border-2 border-slate-300 hover:border-emerald-600 rounded-xl text-sm sm:text-base font-bold text-slate-900 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-600/30 focus:outline-hidden cursor-pointer transition-colors"
                     >
                       <option value="all">Semua OPS (Data Gabungan Seluruh Wilayah)</option>
-                      {opsList.map(ops => (
+                      {safeOpsList.map(ops => (
                         <option key={ops.id} value={ops.id}>
                           Per OPS — {ops.nama} ({ops.kode})
                         </option>
@@ -513,7 +529,7 @@ export const PublicWebsiteView: React.FC<Props> = ({
                 </div>
 
                 {/* Quick-Switch Mode Buttons (Gabungan vs Per OPS) */}
-                {opsList.length > 0 && (
+                {safeOpsList.length > 0 && (
                   <div className="space-y-2 pt-1">
                     <p className="text-xs font-semibold text-slate-500">
                       Pilihan cepat tampilan (Gabungan atau per OPS):
@@ -530,7 +546,7 @@ export const PublicWebsiteView: React.FC<Props> = ({
                       >
                         Semua OPS (Gabungan)
                       </button>
-                      {opsList.map(ops => (
+                      {safeOpsList.map(ops => (
                         <button
                           key={ops.id}
                           type="button"
@@ -631,7 +647,7 @@ export const PublicWebsiteView: React.FC<Props> = ({
             <div className="space-y-6">
               <GrafikPelangganTerlayaniPublik
                 activeOPS={activeOPS}
-                opsList={opsList}
+                opsList={safeOpsList}
                 pelangganList={pelangganList}
                 pengangkutanList={pengangkutanList}
                 selectedYear={selectedYear}
@@ -670,7 +686,7 @@ export const PublicWebsiteView: React.FC<Props> = ({
 
             <GrafikTingkatPembayaranPublik
               activeOPS={activeOPS}
-              opsList={opsList}
+              opsList={safeOpsList}
               pelangganList={pelangganList}
               pembayaranList={pembayaranList}
               selectedYear={selectedYear}

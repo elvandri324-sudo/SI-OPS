@@ -165,14 +165,15 @@ export const PelangganView: React.FC<Props> = ({
     syncMahuOpsIdsFromList([activeOPS]);
   }
 
+  const activeOpsIdLower = String(activeOPS?.id || '').toLowerCase();
   const isMahuActive =
     activeOPS.id === 'ops-mahu' ||
     activeOPS.id === 'ops-mh' ||
-    activeOPS.id.toLowerCase().includes('mahu') ||
-    activeOPS.id.toLowerCase().includes('mh') ||
-    (activeOPS.nama || '').toLowerCase().includes('mahu') ||
-    (activeOPS.kode || '').toUpperCase().includes('MH') ||
-    (activeOPS.wilayah || '').toLowerCase().includes('mahu');
+    activeOpsIdLower.includes('mahu') ||
+    activeOpsIdLower.includes('mh') ||
+    String(activeOPS.nama || '').toLowerCase().includes('mahu') ||
+    String(activeOPS.kode || '').toUpperCase().includes('MH') ||
+    String(activeOPS.wilayah || '').toLowerCase().includes('mahu');
 
   const isRhunActive =
     activeOPS.id === 'ops-pulau-rhun' ||
@@ -231,10 +232,18 @@ export const PelangganView: React.FC<Props> = ({
   const berhentiCount = pelangganList.filter(p => p.status === 'Berhenti').length;
 
   // Filter options
-  const uniqueRTs = Array.from(new Set(pelangganList.map(p => p.rt).filter(r => r && r !== '-'))).sort();
-  const uniqueZonas = Array.from(new Set(pelangganList.map(p => p.zona).filter(Boolean))).sort();
-  const uniqueSektors = Array.from(new Set(pelangganList.map(p => p.sektor).filter(Boolean))).sort();
-  const uniqueUnits = Array.from(new Set(pelangganList.map(p => p.unit).filter(Boolean))).sort();
+  const uniqueRTs = Array.from(
+    new Set(pelangganList.map(p => (p.rt !== undefined && p.rt !== null ? String(p.rt) : '')).filter(r => r && r !== '-'))
+  ).sort();
+  const uniqueZonas = Array.from(
+    new Set(pelangganList.map(p => (p.zona !== undefined && p.zona !== null ? String(p.zona) : '')).filter(Boolean))
+  ).sort();
+  const uniqueSektors = Array.from(
+    new Set(pelangganList.map(p => (p.sektor !== undefined && p.sektor !== null ? String(p.sektor) : '')).filter(Boolean))
+  ).sort();
+  const uniqueUnits = Array.from(
+    new Set(pelangganList.map(p => (p.unit !== undefined && p.unit !== null ? String(p.unit) : '')).filter(Boolean))
+  ).sort();
 
   // High-performance O(1) Map lookup for fee payments
   // Eliminates tens of millions of linear array scanning operations during matrix rendering
@@ -242,7 +251,9 @@ export const PelangganView: React.FC<Props> = ({
     const map = new Map<string, PembayaranIuran>();
     for (let i = 0; i < pembayaranList.length; i++) {
       const b = pembayaranList[i];
-      map.set(`${b.pelangganId}_${b.tahun}_${b.bulan}`, b);
+      if (b) {
+        map.set(`${b.pelangganId}_${Number(b.tahun)}_${Number(b.bulan)}`, b);
+      }
     }
     return map;
   }, [pembayaranList]);
@@ -251,18 +262,23 @@ export const PelangganView: React.FC<Props> = ({
   const filteredPelanggan = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     return pelangganList.filter(p => {
+      if (!p) return false;
+      const rtStr = p.rt !== undefined && p.rt !== null ? String(p.rt) : '';
+      const zonaStr = p.zona !== undefined && p.zona !== null ? String(p.zona) : '';
+      const sektorStr = p.sektor !== undefined && p.sektor !== null ? String(p.sektor) : '';
+      const unitStr = p.unit !== undefined && p.unit !== null ? String(p.unit) : '';
       const matchesSearch =
         !q ||
-        p.nama.toLowerCase().includes(q) ||
-        (!isOuwActive && p.rt && p.rt.toLowerCase().includes(q)) ||
-        (hasRhun && p.zona && p.zona.toLowerCase().includes(q)) ||
-        (hasSektor && p.sektor && p.sektor.toLowerCase().includes(q)) ||
-        (hasUnit && p.unit && p.unit.toLowerCase().includes(q)) ||
-        p.kategori.toLowerCase().includes(q);
-      const matchesRT = isOuwActive ? true : (filterRT === 'all' || p.rt === filterRT);
-      const matchesZona = !hasRhun ? true : (filterZona === 'all' || p.zona === filterZona);
-      const matchesSektor = !hasSektor ? true : (filterSektor === 'all' || p.sektor === filterSektor);
-      const matchesUnit = !hasUnit ? true : (filterUnit === 'all' || p.unit === filterUnit);
+        String(p.nama || '').toLowerCase().includes(q) ||
+        (!isOuwActive && rtStr && rtStr.toLowerCase().includes(q)) ||
+        (hasRhun && zonaStr && zonaStr.toLowerCase().includes(q)) ||
+        (hasSektor && sektorStr && sektorStr.toLowerCase().includes(q)) ||
+        (hasUnit && unitStr && unitStr.toLowerCase().includes(q)) ||
+        String(p.kategori || '').toLowerCase().includes(q);
+      const matchesRT = isOuwActive ? true : (filterRT === 'all' || rtStr === filterRT);
+      const matchesZona = !hasRhun ? true : (filterZona === 'all' || zonaStr === filterZona);
+      const matchesSektor = !hasSektor ? true : (filterSektor === 'all' || sektorStr === filterSektor);
+      const matchesUnit = !hasUnit ? true : (filterUnit === 'all' || unitStr === filterUnit);
       const matchesStatus = filterStatus === 'all' || p.status === filterStatus;
       return matchesSearch && matchesRT && matchesZona && matchesSektor && matchesUnit && matchesStatus;
     });

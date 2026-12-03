@@ -28,9 +28,32 @@ export const MONTH_SHORT_ID = [
   'Des',
 ];
 
+export function coerceDateString(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'object') {
+    const obj = value as { seconds?: number; toDate?: () => Date };
+    if (typeof obj.toDate === 'function') {
+      const d = obj.toDate();
+      if (!Number.isNaN(d.getTime())) {
+        return d.toISOString().slice(0, 10);
+      }
+    }
+    if (typeof obj.seconds === 'number' && Number.isFinite(obj.seconds)) {
+      const d = new Date(obj.seconds * 1000);
+      if (!Number.isNaN(d.getTime())) {
+        return d.toISOString().slice(0, 10);
+      }
+    }
+  }
+  return String(value);
+}
+
 export function formatRupiah(amount: number, includeCents: boolean = true): string {
-  const isNegative = amount < 0;
-  const abs = Math.abs(amount);
+  const num = Number(amount);
+  const safe = Number.isFinite(num) ? num : 0;
+  const isNegative = safe < 0;
+  const abs = Math.abs(safe);
   const parts = abs.toFixed(2).split('.');
   const integerPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   const cents = parts[1];
@@ -42,9 +65,12 @@ export function formatRupiah(amount: number, includeCents: boolean = true): stri
 }
 
 export function formatNumberID(value: number, decimals: number = 1): string {
-  const parts = value.toFixed(decimals).split('.');
+  const num = Number(value);
+  const safe = Number.isFinite(num) ? num : 0;
+  const dec = Number.isFinite(Number(decimals)) ? Math.max(0, Math.min(6, Math.floor(Number(decimals)))) : 1;
+  const parts = safe.toFixed(dec).split('.');
   const integerPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  if (decimals === 0) return integerPart;
+  if (dec === 0) return integerPart;
   return `${integerPart},${parts[1] || '0'}`;
 }
 
@@ -55,27 +81,32 @@ export function getLastDateOfMonth(year: number, month: number): string {
 }
 
 export function formatDateID(dateString: string): string {
-  if (!dateString) return '-';
+  const safeStr = coerceDateString(dateString).trim();
+  if (!safeStr) return '-';
   try {
-    const [year, month, day] = dateString.split('-').map(Number);
+    const [year, month, day] = safeStr.split('-').map(Number);
+    if (!year || !month || !day) return safeStr;
     const date = new Date(year, month - 1, day);
     const dayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
     const dayName = dayNames[date.getDay()];
     const monthName = MONTH_NAMES_ID[month - 1];
+    if (!dayName || !monthName) return safeStr;
     return `${dayName}, ${day} ${monthName} ${year}`;
   } catch {
-    return dateString;
+    return safeStr;
   }
 }
 
 export function formatShortDateID(dateString: string): string {
-  if (!dateString) return '-';
+  const safeStr = coerceDateString(dateString).trim();
+  if (!safeStr) return '-';
   try {
-    const [year, month, day] = dateString.split('-').map(Number);
+    const [year, month, day] = safeStr.split('-').map(Number);
+    if (!year || !month || !day) return safeStr;
     const monthName = MONTH_NAMES_ID[month - 1] || '';
     return `${day} ${monthName} ${year}`;
   } catch {
-    return dateString;
+    return safeStr;
   }
 }
 
@@ -94,7 +125,9 @@ export function terbilang(n: number): string {
     'Sepuluh',
     'Sebelas',
   ];
-  n = Math.floor(Math.abs(n));
+  const rawNum = Number(n);
+  if (!Number.isFinite(rawNum)) return '';
+  n = Math.floor(Math.abs(rawNum));
 
   if (n < 12) return bilangan[n];
   if (n < 20) return terbilang(n - 10) + ' Belas';
@@ -134,8 +167,7 @@ export function downloadCSV(filename: string, headers: string[], rows: (string |
 }
 
 export function parseYearMonthFromDate(dateStr?: string): { year: number; month: number } | null {
-  if (!dateStr || typeof dateStr !== 'string') return null;
-  const s = dateStr.trim();
+  const s = coerceDateString(dateStr).trim();
   if (!s || s === '-') return null;
 
   // 1. YYYY-MM-DD or YYYY/MM/DD or YYYY-MM
@@ -192,8 +224,7 @@ export function parseYearMonthFromDate(dateStr?: string): { year: number; month:
 }
 
 export function normalizeDateToISO(dateStr?: string): string {
-  if (!dateStr || typeof dateStr !== 'string') return '';
-  const s = dateStr.trim();
+  const s = coerceDateString(dateStr).trim();
   if (!s || s === '-') return '';
 
   // 1. YYYY-MM-DD or YYYY/M/D
@@ -242,8 +273,8 @@ export function compareKasChronological(
     return keyA.localeCompare(keyB);
   }
   // Pada tanggal yang sama, letakkan baris Rekap Iuran Bulanan di urutan terakhir
-  const isRekapA = (a.id || '').startsWith('kas-rekap-') ? 1 : 0;
-  const isRekapB = (b.id || '').startsWith('kas-rekap-') ? 1 : 0;
+  const isRekapA = String(a?.id || '').startsWith('kas-rekap-') ? 1 : 0;
+  const isRekapB = String(b?.id || '').startsWith('kas-rekap-') ? 1 : 0;
   if (isRekapA !== isRekapB) {
     return isRekapA - isRekapB;
   }
@@ -301,7 +332,7 @@ function hydrateMahuRegistryFromStorage(): void {
 }
 
 export function isMahuOpsId(opsId?: string): boolean {
-  if (!opsId) return false;
+  if (!opsId || typeof opsId !== 'string') return false;
   if (mahuOpsIdRegistry.has(opsId)) return true;
   const lower = opsId.toLowerCase();
   if (lower === 'ops-mahu' || lower === 'ops-mh' || lower.includes('mahu')) {
@@ -383,8 +414,9 @@ export function getTarifPelangganBulan(
   tahun: number,
   bulan: number
 ): number {
-  const baseTarif = pelanggan.tarifPerBulan || 20000;
-  const isTanahRata = pelanggan.opsId === 'ops-tanah-rata';
+  const parsedTarif = Number(pelanggan?.tarifPerBulan);
+  const baseTarif = Number.isFinite(parsedTarif) && parsedTarif > 0 ? parsedTarif : 20000;
+  const isTanahRata = pelanggan?.opsId === 'ops-tanah-rata';
   if (isTanahRata && tahun === 2026 && bulan === 2) {
     return 10000;
   }

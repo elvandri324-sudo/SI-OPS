@@ -138,7 +138,7 @@ export const KeuanganView: React.FC<Props> = ({
       ...scopedKasWithSaldo
         .map(k => {
           const parsed = parseYearMonthFromDate(k.tanggal);
-          return parsed ? String(parsed.year) : k.tanggal?.slice(0, 4);
+          return parsed ? String(parsed.year) : String(k?.tanggal || '').slice(0, 4);
         })
         .filter(Boolean),
     ])
@@ -146,16 +146,19 @@ export const KeuanganView: React.FC<Props> = ({
 
   // Filtered transactions (tampilkan semua data walaupun diinput sebelum tahun 2026 jika filterYear === 'all')
   const filteredKas = scopedKasWithSaldo.filter(item => {
-    const parsed = parseYearMonthFromDate(item.tanggal);
-    const itemYear = parsed ? String(parsed.year) : item.tanggal.slice(0, 4);
-    const itemMonth = parsed ? String(parsed.month).padStart(2, '0') : item.tanggal.slice(5, 7);
+    const tgl = String(item?.tanggal || '');
+    const parsed = parseYearMonthFromDate(tgl);
+    const itemYear = parsed ? String(parsed.year) : tgl.slice(0, 4);
+    const itemMonth = parsed ? String(parsed.month).padStart(2, '0') : tgl.slice(5, 7);
     const matchesYear = filterYear === 'all' || itemYear === filterYear;
     const matchesMonth = filterMonth === 'all' || itemMonth === filterMonth;
     const matchesKat = filterKategori === 'all' || item.kategori === filterKategori;
+    const q = searchQuery.toLowerCase();
     const matchesSearch =
-      item.uraian.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.noBukti.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.kategori.toLowerCase().includes(searchQuery.toLowerCase());
+      !q ||
+      String(item.uraian || '').toLowerCase().includes(q) ||
+      String(item.noBukti || '').toLowerCase().includes(q) ||
+      String(item.kategori || '').toLowerCase().includes(q);
     return matchesYear && matchesMonth && matchesKat && matchesSearch;
   });
 

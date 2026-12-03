@@ -82,19 +82,20 @@ export const GrafikIuranVsPengeluaran: React.FC<Props> = ({
       // A) from pembayaranList (dihitung per pelanggan terdaftar agar 100% konsisten dengan matriks)
       const bayarSum = relevantPelanggan.reduce((sum, p) => {
         const byr = payMap.get(`${p.id}_${monthNum}`);
-        return sum + (byr?.jumlah || 0);
+        return sum + (Number(byr?.jumlah) || 0);
       }, 0);
 
       // B) from kasList with kategori 'Iuran Warga'
       const kasIuranSum = kasList
         .filter(
           k =>
-            k.tanggal.startsWith(monthPrefix) &&
+            k &&
+            String(k.tanggal || '').startsWith(monthPrefix) &&
             k.kategori === 'Iuran Warga' &&
-            k.pemasukan > 0 &&
+            (Number(k.pemasukan) || 0) > 0 &&
             (activeOPS.id === 'all' || k.opsId === activeOPS.id)
         )
-        .reduce((sum, k) => sum + (k.pemasukan || 0), 0);
+        .reduce((sum, k) => sum + (Number(k.pemasukan) || 0), 0);
 
       // Take maximum to ensure whichever table is recorded is counted
       const realisasi = Math.max(bayarSum, kasIuranSum);
@@ -103,11 +104,12 @@ export const GrafikIuranVsPengeluaran: React.FC<Props> = ({
       const pengeluaran = kasList
         .filter(
           k =>
-            k.tanggal.startsWith(monthPrefix) &&
-            k.pengeluaran > 0 &&
+            k &&
+            String(k.tanggal || '').startsWith(monthPrefix) &&
+            (Number(k.pengeluaran) || 0) > 0 &&
             (activeOPS.id === 'all' || k.opsId === activeOPS.id)
         )
-        .reduce((sum, k) => sum + (k.pengeluaran || 0), 0);
+        .reduce((sum, k) => sum + (Number(k.pengeluaran) || 0), 0);
 
       const tunggakan = Math.max(0, potensi - realisasi);
       const selisih = realisasi - pengeluaran;

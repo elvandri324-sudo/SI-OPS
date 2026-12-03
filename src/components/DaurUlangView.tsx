@@ -154,9 +154,10 @@ export const DaurUlangView: React.FC<Props> = ({
 
   // Filter transaksi by selected OPS (or all) and year
   const filteredTransaksi = useMemo(() => {
-    return transaksiList.filter(t => {
+    return (transaksiList || []).filter(t => {
+      if (!t) return false;
       const matchOPS = !activeOPS || activeOPS.id === 'all' || t.opsId === activeOPS.id;
-      const tYear = parseInt(t.tanggal.slice(0, 4), 10);
+      const tYear = parseInt(String(t.tanggal || '').slice(0, 4), 10);
       const matchYear = !selectedYear || tYear === selectedYear;
       return matchOPS && matchYear;
     });
@@ -170,12 +171,14 @@ export const DaurUlangView: React.FC<Props> = ({
     });
 
     // We calculate stock using all-time or scoped by OPS
-    transaksiList.forEach(t => {
+    (transaksiList || []).forEach(t => {
+      if (!t) return;
       if (activeOPS && activeOPS.id !== 'all' && t.opsId !== activeOPS.id) return;
+      const berat = Number(t.beratKg) || 0;
       if (t.tipe === 'masuk') {
-        map[t.jenisId] = (map[t.jenisId] || 0) + t.beratKg;
+        map[t.jenisId] = (map[t.jenisId] || 0) + berat;
       } else if (t.tipe === 'keluar') {
-        map[t.jenisId] = Math.max(0, (map[t.jenisId] || 0) - t.beratKg);
+        map[t.jenisId] = Math.max(0, (map[t.jenisId] || 0) - berat);
       }
     });
 
@@ -192,14 +195,14 @@ export const DaurUlangView: React.FC<Props> = ({
   const totalPerkiraanNilai = useMemo(() => {
     return activeJenisList.reduce((sum, j) => {
       const stok = stokMap[j.id] || 0;
-      return sum + stok * (j.hargaAcuanKg || 0);
+      return sum + stok * (Number(j.hargaAcuanKg) || 0);
     }, 0);
   }, [activeJenisList, stokMap]);
 
   const jenisLayakJualCount = useMemo(() => {
     return activeJenisList.filter(j => {
       const stok = stokMap[j.id] || 0;
-      return j.ambangJualKg > 0 && stok >= j.ambangJualKg;
+      return (Number(j.ambangJualKg) || 0) > 0 && stok >= (Number(j.ambangJualKg) || 0);
     }).length;
   }, [activeJenisList, stokMap]);
 
@@ -217,19 +220,19 @@ export const DaurUlangView: React.FC<Props> = ({
     return bulanNames.map((namaBulan, idx) => {
       const monthNum = idx + 1;
       const monthPrefix = `${selectedYear}-${String(monthNum).padStart(2, '0')}`;
-      const trxMonth = filteredTransaksi.filter(t => t.tanggal.startsWith(monthPrefix));
+      const trxMonth = filteredTransaksi.filter(t => String(t?.tanggal || '').startsWith(monthPrefix));
 
       const masukKg = trxMonth
         .filter(t => t.tipe === 'masuk')
-        .reduce((sum, t) => sum + t.beratKg, 0);
+        .reduce((sum, t) => sum + (Number(t.beratKg) || 0), 0);
 
       const keluarKg = trxMonth
         .filter(t => t.tipe === 'keluar')
-        .reduce((sum, t) => sum + t.beratKg, 0);
+        .reduce((sum, t) => sum + (Number(t.beratKg) || 0), 0);
 
       const pendapatanRp = trxMonth
         .filter(t => t.tipe === 'keluar' && t.totalNilai)
-        .reduce((sum, t) => sum + (t.totalNilai || 0), 0);
+        .reduce((sum, t) => sum + (Number(t.totalNilai) || 0), 0);
 
       return {
         bulan: namaBulan,

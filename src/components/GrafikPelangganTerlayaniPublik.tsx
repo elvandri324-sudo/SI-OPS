@@ -104,15 +104,15 @@ function calcOpsMonthServed(
   if (isRhunOPSProfile(ops) && hasZonedData) {
     const avgZona1 =
       z1Hauls.length > 0
-        ? z1Hauls.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / z1Hauls.length
+        ? z1Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z1Hauls.length
         : 0;
     const avgZona2 =
       z2Hauls.length > 0
-        ? z2Hauls.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / z2Hauls.length
+        ? z2Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z2Hauls.length
         : 0;
     const avgZona3 =
       z3Hauls.length > 0
-        ? z3Hauls.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / z3Hauls.length
+        ? z3Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z3Hauls.length
         : 0;
     return {
       avgServed: Math.round(avgZona1 + avgZona2 + avgZona3),
@@ -123,7 +123,7 @@ function calcOpsMonthServed(
     };
   }
 
-  const totalServed = hauls.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0);
+  const totalServed = hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0);
   return {
     avgServed: Math.round(totalServed / hauls.length),
     avgZona1: 0,
@@ -141,16 +141,18 @@ export function computePelangganTerlayaniStats(
   selectedYear: number
 ) {
   const isAll = activeOPS.id === 'all';
+  const safeOpsList = (opsList || []).filter(o => o && o.id && o.id !== 'all');
 
-  const relevantPelanggan = pelangganList.filter(
-    p => isAll || p.opsId === activeOPS.id
+  const relevantPelanggan = (pelangganList || []).filter(
+    p => p && (isAll || p.opsId === activeOPS.id)
   );
   const activePelangganCount = relevantPelanggan.filter(p => p.status === 'Aktif').length;
 
-  const yearHauls = pengangkutanList.filter(
+  const yearHauls = (pengangkutanList || []).filter(
     it =>
+      it &&
       it.sumberSampah !== 'Clean-up Pantai' &&
-      it.tanggal?.startsWith(String(selectedYear)) &&
+      String(it.tanggal || '').startsWith(String(selectedYear)) &&
       (isAll || it.opsId === activeOPS.id)
   );
 
@@ -158,7 +160,7 @@ export function computePelangganTerlayaniStats(
     const monthNum = idx + 1;
     const monthStr = String(monthNum).padStart(2, '0');
     const prefix = `${selectedYear}-${monthStr}`;
-    const monthHauls = yearHauls.filter(it => it.tanggal.startsWith(prefix));
+    const monthHauls = yearHauls.filter(it => String(it.tanggal || '').startsWith(prefix));
 
     let avgServed = 0;
     let avgZona1 = 0;
@@ -166,10 +168,10 @@ export function computePelangganTerlayaniStats(
     let avgZona3 = 0;
     let hasZonedData = false;
 
-    if (isAll && opsList.length > 0) {
+    if (isAll && safeOpsList.length > 0) {
       let combinedServed = 0;
       const handledOpsIds = new Set<string>();
-      opsList.forEach(ops => {
+      safeOpsList.forEach(ops => {
         handledOpsIds.add(ops.id);
         const opsMonthHauls = monthHauls.filter(it => it.opsId === ops.id);
         if (opsMonthHauls.length > 0) {
@@ -225,21 +227,22 @@ export function computePelangganTerlayaniStats(
       ? [...activeMonths].sort((a, b) => b.avgServed - a.avgServed)[0]
       : monthlyData[0];
 
-  const perOpsSummary: OpsServedSummary[] = opsList.map(ops => {
-    const opsPelangganAktif = pelangganList.filter(
-      p => p.opsId === ops.id && p.status === 'Aktif'
+  const perOpsSummary: OpsServedSummary[] = safeOpsList.map(ops => {
+    const opsPelangganAktif = (pelangganList || []).filter(
+      p => p && p.opsId === ops.id && p.status === 'Aktif'
     ).length;
-    const opsHauls = pengangkutanList.filter(
+    const opsHauls = (pengangkutanList || []).filter(
       it =>
+        it &&
         it.sumberSampah !== 'Clean-up Pantai' &&
         it.opsId === ops.id &&
-        it.tanggal?.startsWith(String(selectedYear))
+        String(it.tanggal || '').startsWith(String(selectedYear))
     );
 
     const monthAverages: number[] = [];
     for (let m = 1; m <= 12; m++) {
       const prefix = `${selectedYear}-${String(m).padStart(2, '0')}`;
-      const mh = opsHauls.filter(it => it.tanggal.startsWith(prefix));
+      const mh = opsHauls.filter(it => String(it.tanggal || '').startsWith(prefix));
       if (mh.length > 0) {
         monthAverages.push(calcOpsMonthServed(ops, mh).avgServed);
       }
@@ -252,8 +255,8 @@ export function computePelangganTerlayaniStats(
 
     return {
       opsId: ops.id,
-      nama: ops.nama,
-      kode: ops.kode,
+      nama: String(ops.nama || ops.kode || ops.id || 'OPS'),
+      kode: String(ops.kode || 'OPS'),
       isRhun: isRhunOPSProfile(ops),
       pelangganAktif: opsPelangganAktif,
       avgServed: avgOpsServed,

@@ -63,8 +63,8 @@ export const GrafikRealisasiIuran: React.FC<Props> = ({
     const payMap = new Map<string, PembayaranIuran>();
     for (let i = 0; i < pembayaranList.length; i++) {
       const b = pembayaranList[i];
-      if (b.tahun === selectedYear) {
-        payMap.set(`${b.pelangganId}_${b.bulan}`, b);
+      if (b && Number(b.tahun) === selectedYear) {
+        payMap.set(`${b.pelangganId}_${Number(b.bulan)}`, b);
       }
     }
 
@@ -91,7 +91,7 @@ export const GrafikRealisasiIuran: React.FC<Props> = ({
 
       relevantPelanggan.forEach(p => {
         const byr = payMap.get(`${p.id}_${monthNum}`);
-        const amount = byr?.jumlah || 0;
+        const amount = Number(byr?.jumlah) || 0;
         const tarif = getTarifPelangganBulan(p, selectedYear, monthNum);
         const isTarget = isPelangganTargetDiBulan(p, selectedYear, monthNum);
 

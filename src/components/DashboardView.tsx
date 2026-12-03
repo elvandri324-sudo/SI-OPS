@@ -98,33 +98,33 @@ export const DashboardView: React.FC<Props> = ({
   );
 
   // Transactions & cash filtered by selected year
-  const yearPengangkutan = effectivePengangkutanList.filter(p => p.tanggal?.startsWith(yearStr));
-  const yearKas = kasList.filter(k => k.tanggal?.startsWith(yearStr));
+  const yearPengangkutan = effectivePengangkutanList.filter(p => String(p?.tanggal || '').startsWith(yearStr));
+  const yearKas = kasList.filter(k => String(k?.tanggal || '').startsWith(yearStr));
 
   // Customers status (strictly synced with Daftar Pelanggan & Sidebar)
   const activePelanggan = pelangganList.filter(p => p.status === 'Aktif');
   const stoppedPelanggan = pelangganList.filter(p => p.status === 'Berhenti');
 
   // Total waste haul for selectedYear (khusus OPS)
-  const totalOrganikKg = yearPengangkutan.reduce((sum, item) => sum + (item.beratOrganikKg || 0), 0);
-  const totalAnorganikKg = yearPengangkutan.reduce((sum, item) => sum + (item.beratAnorganikKg || 0), 0);
+  const totalOrganikKg = yearPengangkutan.reduce((sum, item) => sum + (Number(item.beratOrganikKg) || 0), 0);
+  const totalAnorganikKg = yearPengangkutan.reduce((sum, item) => sum + (Number(item.beratAnorganikKg) || 0), 0);
   const totalSampahKg = totalOrganikKg + totalAnorganikKg;
   const totalSampahTon = totalSampahKg / 1000;
 
   // Coastal Clean-up Metrics (Data Mandiri Non-OPS, tidak bergantung pada pilihan OPS)
   const allCleanupItems = cleanupList;
-  const cleanupItems = allCleanupItems.filter(p => p.tanggal?.startsWith(yearStr));
-  const totalCleanDaur = cleanupItems.reduce((s, it) => s + (it.beratDaurUlangKg || 0), 0);
-  const totalCleanPlastik = cleanupItems.reduce((s, it) => s + (it.beratPlastikKg || 0), 0);
-  const totalCleanResidu = cleanupItems.reduce((s, it) => s + (it.beratResiduKg || 0), 0);
+  const cleanupItems = allCleanupItems.filter(p => String(p?.tanggal || '').startsWith(yearStr));
+  const totalCleanDaur = cleanupItems.reduce((s, it) => s + (Number(it.beratDaurUlangKg) || 0), 0);
+  const totalCleanPlastik = cleanupItems.reduce((s, it) => s + (Number(it.beratPlastikKg) || 0), 0);
+  const totalCleanResidu = cleanupItems.reduce((s, it) => s + (Number(it.beratResiduKg) || 0), 0);
   const totalCleanUpKg = totalCleanDaur + totalCleanPlastik + totalCleanResidu;
-  const totalRelawanCleanUp = cleanupItems.reduce((s, it) => s + (it.jumlahRelawan || 0), 0);
+  const totalRelawanCleanUp = cleanupItems.reduce((s, it) => s + (Number(it.jumlahRelawan) || 0), 0);
 
   // Total cash balance up to selectedYear & cash flows for selectedYear
-  const kasUpToYear = kasList.filter(k => (k.tanggal?.slice(0, 4) || '') <= yearStr);
-  const currentSaldo = kasUpToYear.length > 0 ? kasUpToYear[kasUpToYear.length - 1].saldo || 0 : 0;
-  const totalPemasukan = yearKas.reduce((sum, item) => sum + (item.pemasukan || 0), 0);
-  const totalPengeluaran = yearKas.reduce((sum, item) => sum + (item.pengeluaran || 0), 0);
+  const kasUpToYear = kasList.filter(k => String(k?.tanggal || '').slice(0, 4) <= yearStr);
+  const currentSaldo = kasUpToYear.length > 0 ? Number(kasUpToYear[kasUpToYear.length - 1].saldo) || 0 : 0;
+  const totalPemasukan = yearKas.reduce((sum, item) => sum + (Number(item.pemasukan) || 0), 0);
+  const totalPengeluaran = yearKas.reduce((sum, item) => sum + (Number(item.pengeluaran) || 0), 0);
 
   // Current month fee collection rate for selectedYear (hanya pelanggan aktif yang sudah ikut layanan di bulan ini)
   const currentMonthNum = new Date().getMonth() + 1; // 1-12
@@ -133,10 +133,10 @@ export const DashboardView: React.FC<Props> = ({
   );
   const paidCountThisMonth = activeTargetPelangganThisMonth.filter(p => {
     const byr = pembayaranList.find(
-      b => b.pelangganId === p.id && b.tahun === selectedYear && b.bulan === currentMonthNum
+      b => b.pelangganId === p.id && Number(b.tahun) === selectedYear && Number(b.bulan) === currentMonthNum
     );
     const tarif = getTarifPelangganBulan(p, selectedYear, currentMonthNum);
-    return (byr?.jumlah || 0) >= tarif;
+    return (Number(byr?.jumlah) || 0) >= tarif;
   }).length;
   const collectionRate = activeTargetPelangganThisMonth.length > 0
     ? Math.min(100, Math.round((paidCountThisMonth / activeTargetPelangganThisMonth.length) * 100))
@@ -147,10 +147,10 @@ export const DashboardView: React.FC<Props> = ({
     const mNum = idx + 1;
     const mStr = String(mNum).padStart(2, '0');
     const items = pengangkutanList.filter(
-      p => p.tanggal.startsWith(`${selectedYear}-${mStr}`)
+      p => String(p?.tanggal || '').startsWith(`${selectedYear}-${mStr}`)
     );
-    const org = items.reduce((s, it) => s + (it.beratOrganikKg || 0), 0);
-    const anorg = items.reduce((s, it) => s + (it.beratAnorganikKg || 0), 0);
+    const org = items.reduce((s, it) => s + (Number(it.beratOrganikKg) || 0), 0);
+    const anorg = items.reduce((s, it) => s + (Number(it.beratAnorganikKg) || 0), 0);
     return {
       month: MONTH_SHORT_ID[idx],
       org,
@@ -166,9 +166,9 @@ export const DashboardView: React.FC<Props> = ({
   const monthlyCash = Array.from({ length: 12 }, (_, idx) => {
     const mNum = idx + 1;
     const mStr = String(mNum).padStart(2, '0');
-    const items = kasList.filter(k => k.tanggal.startsWith(`${selectedYear}-${mStr}`));
-    const masuk = items.reduce((s, it) => s + (it.pemasukan || 0), 0);
-    const keluar = items.reduce((s, it) => s + (it.pengeluaran || 0), 0);
+    const items = kasList.filter(k => String(k?.tanggal || '').startsWith(`${selectedYear}-${mStr}`));
+    const masuk = items.reduce((s, it) => s + (Number(it.pemasukan) || 0), 0);
+    const keluar = items.reduce((s, it) => s + (Number(it.pengeluaran) || 0), 0);
     return {
       month: MONTH_SHORT_ID[idx],
       masuk,
@@ -445,16 +445,16 @@ export const DashboardView: React.FC<Props> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 font-mono">
-                {opsList.map(ops => {
+                {opsList.filter(o => o && o.id && o.id !== 'all').map(ops => {
                   const opsPelanggan = pelangganList.filter(p => p.opsId === ops.id);
                   const opsActivePel = opsPelanggan.filter(p => p.status === 'Aktif');
-                  const opsHauls = pengangkutanList.filter(p => p.opsId === ops.id && p.tanggal?.startsWith(yearStr));
-                  const opsTotalKg = opsHauls.reduce((s, it) => s + (it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0), 0);
-                  const opsKas = kasList.filter(k => k.opsId === ops.id && k.tanggal?.startsWith(yearStr));
-                  const opsMasuk = opsKas.reduce((s, it) => s + (it.pemasukan || 0), 0);
-                  const opsKeluar = opsKas.reduce((s, it) => s + (it.pengeluaran || 0), 0);
-                  const opsKasUpToYear = kasList.filter(k => k.opsId === ops.id && (k.tanggal?.slice(0, 4) || '') <= yearStr);
-                  const opsSaldo = opsKasUpToYear.length > 0 ? opsKasUpToYear[opsKasUpToYear.length - 1].saldo || 0 : (opsMasuk - opsKeluar);
+                  const opsHauls = pengangkutanList.filter(p => p.opsId === ops.id && String(p?.tanggal || '').startsWith(yearStr));
+                  const opsTotalKg = opsHauls.reduce((s, it) => s + (Number(it.beratOrganikKg) || 0) + (Number(it.beratAnorganikKg) || 0), 0);
+                  const opsKas = kasList.filter(k => k.opsId === ops.id && String(k?.tanggal || '').startsWith(yearStr));
+                  const opsMasuk = opsKas.reduce((s, it) => s + (Number(it.pemasukan) || 0), 0);
+                  const opsKeluar = opsKas.reduce((s, it) => s + (Number(it.pengeluaran) || 0), 0);
+                  const opsKasUpToYear = kasList.filter(k => k.opsId === ops.id && String(k?.tanggal || '').slice(0, 4) <= yearStr);
+                  const opsSaldo = opsKasUpToYear.length > 0 ? Number(opsKasUpToYear[opsKasUpToYear.length - 1].saldo) || 0 : (opsMasuk - opsKeluar);
 
                   return (
                     <tr key={ops.id} className="hover:bg-slate-50 transition-colors">
@@ -700,20 +700,22 @@ export const DashboardView: React.FC<Props> = ({
                   </tr>
                 ) : (
                   yearPengangkutan.slice(0, 5).map(item => {
-                    const total = (item.beratOrganikKg || 0) + (item.beratAnorganikKg || 0);
+                    const orgKg = Number(item.beratOrganikKg) || 0;
+                    const anorgKg = Number(item.beratAnorganikKg) || 0;
+                    const total = orgKg + anorgKg;
                     return (
                       <tr key={item.id} className="hover:bg-slate-50 transition-colors">
                         <td className="px-3 py-2 text-slate-900 font-sans font-medium whitespace-nowrap">
                           {item.hariTanggalLabel || item.tanggal}
                         </td>
                         <td className="px-3 py-2 text-right text-slate-600 tabular-nums">
-                          {item.pelangganTerlayani} KK
+                          {Number(item.pelangganTerlayani) || 0} KK
                         </td>
                         <td className="px-3 py-2 text-right text-emerald-700 tabular-nums">
-                          {formatNumberID(item.beratOrganikKg, 1)} kg
+                          {formatNumberID(orgKg, 1)} kg
                         </td>
                         <td className="px-3 py-2 text-right text-amber-700 tabular-nums">
-                          {formatNumberID(item.beratAnorganikKg, 1)} kg
+                          {formatNumberID(anorgKg, 1)} kg
                         </td>
                         <td className="px-3 py-2 text-right font-bold text-slate-900 tabular-nums">
                           {formatNumberID(total, 1)} kg

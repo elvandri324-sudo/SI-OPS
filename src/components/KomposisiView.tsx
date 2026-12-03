@@ -80,18 +80,18 @@ export const KomposisiView: React.FC<Props> = ({
     const label = `${selectedYear}-${MONTH_SHORT_ID[idx]}`;
 
     // Filter collection logs in this month
-    const hauls = pengangkutanList.filter(p => p.tanggal.startsWith(`${selectedYear}-${mStr}`));
+    const hauls = (pengangkutanList || []).filter(p => String(p?.tanggal || '').startsWith(`${selectedYear}-${mStr}`));
 
-    const totalHijauKg = hauls.reduce((s, it) => s + (it.beratOrganikKg || 0), 0);
-    const totalKuningKg = hauls.reduce((s, it) => s + (it.beratAnorganikKg || 0), 0);
+    const totalHijauKg = hauls.reduce((s, it) => s + (Number(it.beratOrganikKg) || 0), 0);
+    const totalKuningKg = hauls.reduce((s, it) => s + (Number(it.beratAnorganikKg) || 0), 0);
     const totalSampah = totalHijauKg + totalKuningKg;
 
-    const totalServed = hauls.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0);
+    const totalServed = hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0);
 
     const isRhun =
-      (activeOPS.nama || '').toLowerCase().includes('rhun') ||
-      (activeOPS.kode || '').toUpperCase().includes('PR') ||
-      (activeOPS.wilayah || '').toLowerCase().includes('rhun') ||
+      String(activeOPS.nama || '').toLowerCase().includes('rhun') ||
+      String(activeOPS.kode || '').toUpperCase().includes('PR') ||
+      String(activeOPS.wilayah || '').toLowerCase().includes('rhun') ||
       activeOPS.metodeUkurDefault === 'karung';
 
     const z1Hauls = hauls.filter(it => it.zona === 'Zona 1');
@@ -101,9 +101,9 @@ export const KomposisiView: React.FC<Props> = ({
 
     let avgServed = hauls.length > 0 ? Math.round(totalServed / hauls.length) : 0;
     if (isRhun && hasZonedHauls) {
-      const avgZ1 = z1Hauls.length > 0 ? z1Hauls.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / z1Hauls.length : 0;
-      const avgZ2 = z2Hauls.length > 0 ? z2Hauls.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / z2Hauls.length : 0;
-      const avgZ3 = z3Hauls.length > 0 ? z3Hauls.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / z3Hauls.length : 0;
+      const avgZ1 = z1Hauls.length > 0 ? z1Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z1Hauls.length : 0;
+      const avgZ2 = z2Hauls.length > 0 ? z2Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z2Hauls.length : 0;
+      const avgZ3 = z3Hauls.length > 0 ? z3Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z3Hauls.length : 0;
       avgServed = Math.round(avgZ1 + avgZ2 + avgZ3);
     }
 

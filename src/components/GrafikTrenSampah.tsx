@@ -60,9 +60,10 @@ export const GrafikTrenSampah: React.FC<Props> = ({
       const monthStr = String(monthNum).padStart(2, '0');
       const monthPrefix = `${selectedYear}-${monthStr}`;
 
-      const items = pengangkutanList.filter(
+      const items = (pengangkutanList || []).filter(
         item =>
-          item.tanggal.startsWith(monthPrefix) &&
+          item &&
+          String(item.tanggal || '').startsWith(monthPrefix) &&
           (activeOPS.id === 'all' || item.opsId === activeOPS.id)
       );
 
@@ -77,21 +78,24 @@ export const GrafikTrenSampah: React.FC<Props> = ({
 
       items.forEach(it => {
         if (it.sumberSampah === 'Clean-up Pantai') {
-          cleanDaur += it.beratDaurUlangKg || 0;
-          cleanPlastik += it.beratPlastikKg || 0;
-          cleanResidu += it.beratResiduKg || 0;
+          const daur = Number(it.beratDaurUlangKg) || 0;
+          const plastik = Number(it.beratPlastikKg) || 0;
+          const residu = Number(it.beratResiduKg) || 0;
+          cleanDaur += daur;
+          cleanPlastik += plastik;
+          cleanResidu += residu;
           // Residu ke organik/residu volume, daur ulang & plastik ke anorganik volume
-          volOrg += it.volumeOrganikM3 || (it.beratResiduKg || 0) / 250;
-          volAnorg += it.volumeAnorganikM3 || ((it.beratDaurUlangKg || 0) + (it.beratPlastikKg || 0)) / 127;
-          beratOrg += it.beratOrganikKg || it.beratResiduKg || 0;
-          beratAnorg += it.beratAnorganikKg || (it.beratDaurUlangKg || 0) + (it.beratPlastikKg || 0);
-          totalPelanggan += it.jumlahRelawan || it.pelangganTerlayani || 0;
+          volOrg += Number(it.volumeOrganikM3) || residu / 250;
+          volAnorg += Number(it.volumeAnorganikM3) || (daur + plastik) / 127;
+          beratOrg += Number(it.beratOrganikKg) || residu;
+          beratAnorg += Number(it.beratAnorganikKg) || daur + plastik;
+          totalPelanggan += Number(it.jumlahRelawan) || Number(it.pelangganTerlayani) || 0;
         } else {
-          volOrg += it.volumeOrganikM3 || 0;
-          volAnorg += it.volumeAnorganikM3 || 0;
-          beratOrg += it.beratOrganikKg || 0;
-          beratAnorg += it.beratAnorganikKg || 0;
-          totalPelanggan += it.pelangganTerlayani || 0;
+          volOrg += Number(it.volumeOrganikM3) || 0;
+          volAnorg += Number(it.volumeAnorganikM3) || 0;
+          beratOrg += Number(it.beratOrganikKg) || 0;
+          beratAnorg += Number(it.beratAnorganikKg) || 0;
+          totalPelanggan += Number(it.pelangganTerlayani) || 0;
         }
       });
 

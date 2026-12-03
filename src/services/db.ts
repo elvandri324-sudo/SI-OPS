@@ -30,6 +30,7 @@ import {
   getDefaultDensitasOPS,
   compareKasChronological,
   syncMahuOpsIdsFromList,
+  coerceDateString,
 } from '../utils/format';
 
 const DB_KEY = 'si_ops_local_database_v1';
@@ -88,21 +89,21 @@ class LocalDB {
         if (parsed.opsList && parsed.pelangganList) {
           // Check if there are legacy fragmented kas entries (kas-sync-* or old daily items)
           const hasFragmentedKas = parsed.kasList && (
-            parsed.kasList.some((k: TransaksiKas) => k.id.startsWith('kas-sync-')) ||
-            parsed.kasList.some((k: TransaksiKas) => k.id === 'kas-1' && k.kategori === 'Iuran Warga')
+            parsed.kasList.some((k: TransaksiKas) => String(k?.id || '').startsWith('kas-sync-')) ||
+            parsed.kasList.some((k: TransaksiKas) => k?.id === 'kas-1' && k?.kategori === 'Iuran Warga')
           );
 
           if (hasFragmentedKas) {
             // Remove legacy fragmented iuran entries from kasList
             parsed.kasList = parsed.kasList.filter(
-              (k: TransaksiKas) => !k.id.startsWith('kas-sync-') &&
-              !(k.kategori === 'Iuran Warga' && ['kas-1','kas-2','kas-3','kas-4','kas-5','kas-8','kas-9','kas-11','kas-13','kas-14','kas-15','kas-17','kas-18','kas-19','kas-21'].includes(k.id))
+              (k: TransaksiKas) => !String(k?.id || '').startsWith('kas-sync-') &&
+              !(k?.kategori === 'Iuran Warga' && ['kas-1','kas-2','kas-3','kas-4','kas-5','kas-8','kas-9','kas-11','kas-13','kas-14','kas-15','kas-17','kas-18','kas-19','kas-21'].includes(k?.id))
             );
             this.saveToStorage(parsed);
           }
 
           // Ensure clean-up sample data exists in pengangkutanList
-          if (parsed.pengangkutanList && !parsed.pengangkutanList.some((p: TransaksiPengangkutan) => p.sumberSampah === 'Clean-up Pantai')) {
+          if (parsed.pengangkutanList && !parsed.pengangkutanList.some((p: TransaksiPengangkutan) => p?.sumberSampah === 'Clean-up Pantai')) {
             const cleanUpSamples = INITIAL_PENGANGKUTAN.filter(p => p.sumberSampah === 'Clean-up Pantai');
             parsed.pengangkutanList.push(...cleanUpSamples);
           }
@@ -111,8 +112,9 @@ class LocalDB {
           if (parsed.pengangkutanList && Array.isArray(parsed.pengangkutanList)) {
             parsed.pengangkutanList.forEach((p: TransaksiPengangkutan) => {
               if (
+                p &&
                 p.sumberSampah !== 'Clean-up Pantai' &&
-                (p.ketinggianOrganikCm === 90 || (p.catatan && p.catatan.toLowerCase().includes('ouw'))) &&
+                (p.ketinggianOrganikCm === 90 || String(p.catatan || '').toLowerCase().includes('ouw')) &&
                 p.opsId !== 'ops-ouw'
               ) {
                 p.opsId = 'ops-ouw';
@@ -173,10 +175,11 @@ class LocalDB {
           if (parsed.adminAccounts && Array.isArray(parsed.adminAccounts)) {
             parsed.adminAccounts = parsed.adminAccounts.filter(
               (a: any) =>
+                a &&
                 a.role !== 'viewer' &&
                 !defaultBuiltinDummyIds.has(a.id) &&
                 !defaultBuiltinDummyUsernames.has(a.username) &&
-                !(a.id.startsWith('admin-ops-') && a.password === 'admin123' && a.email?.endsWith('@siops.id'))
+                !(String(a.id || '').startsWith('admin-ops-') && a.password === 'admin123' && String(a.email || '').endsWith('@siops.id'))
             );
           } else {
             parsed.adminAccounts = [];
@@ -204,14 +207,15 @@ class LocalDB {
           if (parsed.pelangganList && Array.isArray(parsed.pelangganList)) {
             const opsList = parsed.opsList || [];
             parsed.pelangganList = parsed.pelangganList.map((p: any) => {
-              const ops = opsList.find((o: any) => o.id === p.opsId);
-              const opsNama = ((ops?.nama || '') + ' ' + (p.opsId || '')).toLowerCase();
-              const opsKode = ((ops?.kode || '') + ' ' + (p.opsId || '')).toUpperCase();
+              const opsIdStr = String(p?.opsId || '');
+              const ops = opsList.find((o: any) => o?.id === opsIdStr);
+              const opsNama = ((ops?.nama || '') + ' ' + opsIdStr).toLowerCase();
+              const opsKode = ((ops?.kode || '') + ' ' + opsIdStr).toUpperCase();
               const isMahu =
-                p.opsId === 'ops-mahu' ||
-                p.opsId === 'ops-mh' ||
-                p.opsId?.includes('mahu') ||
-                p.opsId?.includes('mh') ||
+                opsIdStr === 'ops-mahu' ||
+                opsIdStr === 'ops-mh' ||
+                opsIdStr.includes('mahu') ||
+                opsIdStr.includes('mh') ||
                 opsNama.includes('mahu') ||
                 opsKode.includes('MH');
 
@@ -965,7 +969,7 @@ class LocalDB {
    * (bulan yang terkunci otomatis dilewati agar tidak berubah)
    */
   public consolidateAllIuranRekap(targetOpsId?: string): number {
-    this.state.kasList = this.state.kasList.filter(k => !k.id.startsWith('kas-sync-'));
+    this.state.kasList = this.state.kasList.filter(k => !String(k?.id || '').startsWith('kas-sync-'));
 
     const monthKeys = new Set<string>();
     this.state.pembayaranList.forEach(p => {
@@ -1089,11 +1093,13 @@ class LocalDB {
 
   // --- Transaksi Pengangkutan Management ---
   public getPengangkutanList(opsId?: string): TransaksiPengangkutan[] {
-    let list = this.state.pengangkutanList;
+    let list = this.state.pengangkutanList || [];
     if (opsId && opsId !== 'all') {
-      list = list.filter(p => p.opsId === opsId);
+      list = list.filter(p => p && p.opsId === opsId);
     }
-    return [...list].sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+    return [...list].sort((a, b) =>
+      coerceDateString(b?.tanggal).localeCompare(coerceDateString(a?.tanggal))
+    );
   }
 
   public savePengangkutan(item: TransaksiPengangkutan) {
@@ -1319,7 +1325,8 @@ class LocalDB {
 
   // --- Komposisi Configuration ---
   public getKomposisiConfig(opsId: string): KomposisiConfig {
-    return this.state.komposisiConfigs[opsId] || DEFAULT_KOMPOSISI;
+    const stored = this.state.komposisiConfigs?.[opsId];
+    return stored ? { ...DEFAULT_KOMPOSISI, ...stored } : { ...DEFAULT_KOMPOSISI };
   }
 
   public saveKomposisiConfig(opsId: string, config: KomposisiConfig) {
@@ -1384,49 +1391,118 @@ class LocalDB {
         ]);
         let cleaned = (items as any[]).filter(
           a =>
+            a &&
             a.role !== 'viewer' &&
             !defaultBuiltinDummyIds.has(a.id) &&
             !defaultBuiltinDummyUsernames.has(a.username) &&
-            !(a.id.startsWith('admin-ops-') && a.password === 'admin123' && a.email?.endsWith('@siops.id'))
+            !(String(a.id || '').startsWith('admin-ops-') && a.password === 'admin123' && String(a.email || '').endsWith('@siops.id'))
         ) as AdminAccount[];
         if (!cleaned.some(a => a.role === 'superadmin')) {
           cleaned = [...INITIAL_ADMIN_ACCOUNTS, ...cleaned];
         }
         this.state.adminAccounts = cleaned;
       } else if (key === 'lockedKasMonths') {
-        this.state.lockedKasMonths = items as KunciBulanKas[];
+        this.state.lockedKasMonths = items.filter(Boolean) as KunciBulanKas[];
       } else if (key === 'activityLogs') {
         this.state.activityLogs = (items as LogAktivitas[])
+          .filter(Boolean)
           .slice()
-          .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''))
+          .sort((a, b) => String(b?.timestamp || '').localeCompare(String(a?.timestamp || '')))
           .slice(0, 1500);
       } else if (key === 'kasList') {
-        this.state.kasList = items;
+        this.state.kasList = items
+          .filter(Boolean)
+          .map((k: any) => ({
+            ...k,
+            id: String(k.id || ''),
+            opsId: String(k.opsId || ''),
+            tanggal: coerceDateString(k.tanggal),
+            noBukti: k.noBukti !== undefined && k.noBukti !== null ? String(k.noBukti) : '',
+            kategori: k.kategori !== undefined && k.kategori !== null ? String(k.kategori) : 'Lain-lain',
+            uraian: k.uraian !== undefined && k.uraian !== null ? String(k.uraian) : '',
+            pemasukan: Number(k.pemasukan) || 0,
+            pengeluaran: Number(k.pengeluaran) || 0,
+          }));
         // Always reconcile monthly rekapitulasi iuran for unlocked months so Arus Kas matches Matriks
         this.syncAllIuranMatriksKeKas(2026);
-      } else if (key === 'pembayaranList' || key === 'pelangganList') {
-        (this.state as any)[key] = items;
+      } else if (key === 'pengangkutanList') {
+        this.state.pengangkutanList = items
+          .filter(Boolean)
+          .map((p: any) => ({
+            ...p,
+            id: String(p.id || ''),
+            opsId: String(p.opsId || ''),
+            tanggal: coerceDateString(p.tanggal),
+            pelangganTerlayani: Number(p.pelangganTerlayani) || 0,
+            volumeOrganikM3: Number(p.volumeOrganikM3) || 0,
+            beratOrganikKg: Number(p.beratOrganikKg) || 0,
+            volumeAnorganikM3: Number(p.volumeAnorganikM3) || 0,
+            beratAnorganikKg: Number(p.beratAnorganikKg) || 0,
+            beratCampurKg: p.beratCampurKg !== undefined ? Number(p.beratCampurKg) || 0 : undefined,
+            beratDaurUlangKg: p.beratDaurUlangKg !== undefined ? Number(p.beratDaurUlangKg) || 0 : undefined,
+            beratPlastikKg: p.beratPlastikKg !== undefined ? Number(p.beratPlastikKg) || 0 : undefined,
+            beratResiduKg: p.beratResiduKg !== undefined ? Number(p.beratResiduKg) || 0 : undefined,
+            jumlahRelawan: p.jumlahRelawan !== undefined ? Number(p.jumlahRelawan) || 0 : undefined,
+          }));
+      } else if (key === 'pelangganList') {
+        this.state.pelangganList = items
+          .filter(Boolean)
+          .map((p: any) => ({
+            ...p,
+            id: String(p.id || ''),
+            opsId: String(p.opsId || ''),
+            nama: p.nama !== undefined && p.nama !== null ? String(p.nama) : '-',
+            rt: p.rt !== undefined && p.rt !== null ? String(p.rt) : '',
+            zona: p.zona !== undefined && p.zona !== null ? String(p.zona) : undefined,
+            sektor: p.sektor !== undefined && p.sektor !== null ? String(p.sektor) : undefined,
+            unit: p.unit !== undefined && p.unit !== null ? String(p.unit) : undefined,
+            kategori: p.kategori === 'Non Rumah Tangga' ? 'Non Rumah Tangga' : 'Rumah Tangga',
+            tanggalMulai: coerceDateString(p.tanggalMulai),
+            tanggalBerhenti: p.tanggalBerhenti ? coerceDateString(p.tanggalBerhenti) : undefined,
+            tarifPerBulan: Number(p.tarifPerBulan) || 20000,
+          }));
+        this.syncAllIuranMatriksKeKas(2026);
+      } else if (key === 'pembayaranList') {
+        this.state.pembayaranList = items
+          .filter(Boolean)
+          .map((b: any) => ({
+            ...b,
+            id: String(b.id || ''),
+            opsId: String(b.opsId || ''),
+            pelangganId: String(b.pelangganId || ''),
+            tahun: Number(b.tahun) || 2026,
+            bulan: Number(b.bulan) || 1,
+            jumlah: Number(b.jumlah) || 0,
+            tanggalBayar: b.tanggalBayar ? coerceDateString(b.tanggalBayar) : undefined,
+          }));
         this.syncAllIuranMatriksKeKas(2026);
       } else if (key === 'opsList') {
-        this.state.opsList = (items as OPSProfile[]).map(o => {
-          const isOuw =
-            o.id === 'ops-ouw' ||
-            (o.kode || '').toUpperCase().includes('OUW') ||
-            (o.nama || '').toLowerCase().includes('ouw');
-          const dens = getDefaultDensitasOPS(o);
-          return {
-            ...o,
-            armadaDefault:
-              !o.armadaDefault || o.armadaDefault.trim().toLowerCase() === 'gerobak dan sepeda motor'
-                ? getDefaultArmadaOPS(o)
-                : o.armadaDefault,
-            densitasOrganikDefault: dens.organik,
-            densitasAnorganikDefault: dens.anorganik,
-            ...(isOuw && (!o.beratRataKarungAnorganikDefault || o.beratRataKarungAnorganikDefault === 12)
-              ? { beratRataKarungAnorganikDefault: 3.4 }
-              : {}),
-          };
-        });
+        this.state.opsList = (items as OPSProfile[])
+          .filter(o => o && o.id && o.id !== 'all')
+          .map(o => {
+            const safeNama = String(o.nama || o.kode || o.id || 'OPS');
+            const safeKode = String(o.kode || 'OPS');
+            const isOuw =
+              o.id === 'ops-ouw' ||
+              safeKode.toUpperCase().includes('OUW') ||
+              safeNama.toLowerCase().includes('ouw');
+            const dens = getDefaultDensitasOPS(o);
+            return {
+              ...o,
+              nama: safeNama,
+              kode: safeKode,
+              wilayah: String(o.wilayah || '-'),
+              armadaDefault:
+                !o.armadaDefault || String(o.armadaDefault).trim().toLowerCase() === 'gerobak dan sepeda motor'
+                  ? getDefaultArmadaOPS(o)
+                  : o.armadaDefault,
+              densitasOrganikDefault: dens.organik,
+              densitasAnorganikDefault: dens.anorganik,
+              ...(isOuw && (!o.beratRataKarungAnorganikDefault || o.beratRataKarungAnorganikDefault === 12)
+                ? { beratRataKarungAnorganikDefault: 3.4 }
+                : {}),
+            };
+          });
         syncMahuOpsIdsFromList(this.state.opsList);
       } else {
         (this.state as any)[key] = items;

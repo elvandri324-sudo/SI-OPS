@@ -135,7 +135,10 @@ export const GrafikPenghuniRumah: React.FC<Props> = ({
     const map = new Map<string, { label: string; count: number; totalJiwa: number; aktif: number; rtCount: number; nonRtCount: number }>();
 
     relevantPelanggan.forEach(p => {
-      let key = p.rt && p.rt !== '-' ? `RT ${p.rt}` : (p.sektor ? `${p.sektor}` : (p.zona || 'Wilayah'));
+      const rtStr = p.rt !== undefined && p.rt !== null ? String(p.rt).trim() : '';
+      const sektorStr = p.sektor !== undefined && p.sektor !== null ? String(p.sektor).trim() : '';
+      const zonaStr = p.zona !== undefined && p.zona !== null ? String(p.zona).trim() : '';
+      const key = rtStr && rtStr !== '-' ? `RT ${rtStr}` : (sektorStr ? sektorStr : (zonaStr || 'Wilayah'));
       if (!map.has(key)) {
         map.set(key, { label: key, count: 0, totalJiwa: 0, aktif: 0, rtCount: 0, nonRtCount: 0 });
       }
@@ -152,7 +155,9 @@ export const GrafikPenghuniRumah: React.FC<Props> = ({
       }
     });
 
-    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+    return Array.from(map.values()).sort((a, b) =>
+      String(a.label).localeCompare(String(b.label), undefined, { numeric: true })
+    );
   }, [relevantPelanggan]);
 
   // 3. DATA DONUT KATEGORI (Rumah Tangga vs Non Rumah Tangga)

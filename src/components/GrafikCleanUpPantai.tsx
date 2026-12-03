@@ -67,7 +67,7 @@ export const GrafikCleanUpPantai: React.FC<Props> = ({
       return externalAvailableYears;
     }
     const years = cleanupList
-      .map(it => it.tanggal?.substring(0, 4))
+      .map(it => String(it?.tanggal || '').substring(0, 4))
       .filter((y): y is string => Boolean(y && /^\d{4}$/.test(y)));
     const set = new Set([String(selectedYear), ...years]);
     return Array.from(set).sort().reverse();
@@ -77,7 +77,7 @@ export const GrafikCleanUpPantai: React.FC<Props> = ({
   const filteredItems = useMemo(() => {
     return cleanupList.filter(item => {
       if (filterYear === 'all') return true;
-      return item.tanggal?.startsWith(filterYear);
+      return String(item?.tanggal || '').startsWith(filterYear);
     });
   }, [cleanupList, filterYear]);
 
@@ -88,17 +88,18 @@ export const GrafikCleanUpPantai: React.FC<Props> = ({
       const mStr = String(monthNum).padStart(2, '0');
 
       const monthItems = filteredItems.filter(item => {
-        if (!item.tanggal) return false;
-        const parts = item.tanggal.split('-');
+        const tgl = String(item?.tanggal || '');
+        if (!tgl) return false;
+        const parts = tgl.split('-');
         return parts[1] === mStr;
       });
 
-      const daurUlangKg = monthItems.reduce((s, it) => s + (it.beratDaurUlangKg || 0), 0);
-      const plastikKg = monthItems.reduce((s, it) => s + (it.beratPlastikKg || 0), 0);
-      const residuKg = monthItems.reduce((s, it) => s + (it.beratResiduKg || 0), 0);
+      const daurUlangKg = monthItems.reduce((s, it) => s + (Number(it.beratDaurUlangKg) || 0), 0);
+      const plastikKg = monthItems.reduce((s, it) => s + (Number(it.beratPlastikKg) || 0), 0);
+      const residuKg = monthItems.reduce((s, it) => s + (Number(it.beratResiduKg) || 0), 0);
       const totalKg = daurUlangKg + plastikKg + residuKg;
       const relawan = monthItems.reduce(
-        (s, it) => s + (it.jumlahRelawan || it.pelangganTerlayani || 0),
+        (s, it) => s + (Number(it.jumlahRelawan) || Number(it.pelangganTerlayani) || 0),
         0
       );
       const kegiatanCount = monthItems.length;
@@ -119,22 +120,22 @@ export const GrafikCleanUpPantai: React.FC<Props> = ({
 
   // Totals for KPI cards
   const totalDaurUlang = useMemo(
-    () => filteredItems.reduce((s, it) => s + (it.beratDaurUlangKg || 0), 0),
+    () => filteredItems.reduce((s, it) => s + (Number(it.beratDaurUlangKg) || 0), 0),
     [filteredItems]
   );
   const totalPlastik = useMemo(
-    () => filteredItems.reduce((s, it) => s + (it.beratPlastikKg || 0), 0),
+    () => filteredItems.reduce((s, it) => s + (Number(it.beratPlastikKg) || 0), 0),
     [filteredItems]
   );
   const totalResidu = useMemo(
-    () => filteredItems.reduce((s, it) => s + (it.beratResiduKg || 0), 0),
+    () => filteredItems.reduce((s, it) => s + (Number(it.beratResiduKg) || 0), 0),
     [filteredItems]
   );
   const totalSampahCleanUp = totalDaurUlang + totalPlastik + totalResidu;
   const totalRelawan = useMemo(
     () =>
       filteredItems.reduce(
-        (s, it) => s + (it.jumlahRelawan || it.pelangganTerlayani || 0),
+        (s, it) => s + (Number(it.jumlahRelawan) || Number(it.pelangganTerlayani) || 0),
         0
       ),
     [filteredItems]

@@ -1294,10 +1294,10 @@ export default function App() {
   };
 
   // Calculations for sidebar status (strictly synced with activeOPS or consolidated 'all' OPS)
-  const kasUpToSelectedYear = kasList.filter(k => (k.tanggal?.slice(0, 4) || '') <= String(selectedYear));
+  const kasUpToSelectedYear = kasList.filter(k => String(k?.tanggal || '').slice(0, 4) <= String(selectedYear));
   const currentSaldo = kasUpToSelectedYear.length > 0
-    ? kasUpToSelectedYear[kasUpToSelectedYear.length - 1].saldo || 0
-    : (kasList.length > 0 ? kasList[kasList.length - 1].saldo || 0 : 0);
+    ? Number(kasUpToSelectedYear[kasUpToSelectedYear.length - 1].saldo) || 0
+    : (kasList.length > 0 ? Number(kasList[kasList.length - 1].saldo) || 0 : 0);
 
   const activePelangganCount = pelangganList.filter(p => p.status === 'Aktif').length;
 
@@ -1305,13 +1305,13 @@ export default function App() {
   const canViewCleanUp = currentAdmin?.role === 'superadmin';
 
   const getItemWeightKg = (item: TransaksiPengangkutan) => {
-    const orgAnorg = (item.beratOrganikKg || 0) + (item.beratAnorganikKg || 0);
+    const orgAnorg = (Number(item.beratOrganikKg) || 0) + (Number(item.beratAnorganikKg) || 0);
     if (orgAnorg > 0) return orgAnorg;
-    return (item.beratCampurKg || 0) + (item.beratOrganikKg || 0) + (item.beratAnorganikKg || 0);
+    return (Number(item.beratCampurKg) || 0) + (Number(item.beratOrganikKg) || 0) + (Number(item.beratAnorganikKg) || 0);
   };
 
   const yearPengangkutanForSidebar = pengangkutanList.filter(p =>
-    p.tanggal?.startsWith(String(selectedYear))
+    String(p?.tanggal || '').startsWith(String(selectedYear))
   );
   const totalSampahTahunIniKg = yearPengangkutanForSidebar.reduce(
     (sum, item) => sum + getItemWeightKg(item),
@@ -1325,12 +1325,13 @@ export default function App() {
     totalSampahTahunIniKg > 0 ? totalSampahTahunIniKg : totalSemuaSampahTercatatKg;
 
   // Role-based visible OPS list (superadmin or accounts with opsId === 'all' see all OPS, admin_ops ONLY sees their assigned OPS)
+  const safeAllOPSList = opsList.filter(o => o && o.id && o.id !== 'all');
   const canAccessAllOPS =
     currentAdmin?.role === 'superadmin' ||
     (currentAdmin?.opsId === 'all' && currentAdmin?.role !== 'admin_ops');
   const visibleOPSList = canAccessAllOPS
-    ? opsList
-    : opsList.filter(o => o.id === currentAdmin?.opsId);
+    ? safeAllOPSList
+    : safeAllOPSList.filter(o => o.id === currentAdmin?.opsId);
 
   // Unauthenticated Gateway or Logged-in Website Preview
   if (!sessionUser || !currentAdmin || showPublicWebsite) {
