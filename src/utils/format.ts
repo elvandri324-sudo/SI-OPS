@@ -282,17 +282,21 @@ export function compareKasChronological(
 }
 
 const mahuOpsIdRegistry = new Set<string>(['ops-mahu', 'ops-mh']);
+let hasHydratedMahuRegistry = false;
 
 export function syncMahuOpsIdsFromList(
   opsList?: Array<{ id?: string; nama?: string; kode?: string; wilayah?: string }>
 ): void {
   if (!Array.isArray(opsList)) return;
+  if (opsList.length > 0) {
+    hasHydratedMahuRegistry = true;
+  }
   opsList.forEach(o => {
     if (!o?.id) return;
-    const id = o.id.toLowerCase();
-    const nama = (o.nama || '').toLowerCase();
-    const kode = (o.kode || '').toUpperCase();
-    const wilayah = (o.wilayah || '').toLowerCase();
+    const id = String(o.id).toLowerCase();
+    const nama = String(o.nama || '').toLowerCase();
+    const kode = String(o.kode || '').toUpperCase();
+    const wilayah = String(o.wilayah || '').toLowerCase();
     if (
       id === 'ops-mahu' ||
       id === 'ops-mh' ||
@@ -309,6 +313,8 @@ export function syncMahuOpsIdsFromList(
 }
 
 function hydrateMahuRegistryFromStorage(): void {
+  if (hasHydratedMahuRegistry) return;
+  hasHydratedMahuRegistry = true;
   try {
     if (typeof localStorage !== 'undefined') {
       const raw = localStorage.getItem('si_ops_local_database_v1');
@@ -339,8 +345,11 @@ export function isMahuOpsId(opsId?: string): boolean {
     mahuOpsIdRegistry.add(opsId);
     return true;
   }
-  hydrateMahuRegistryFromStorage();
-  return mahuOpsIdRegistry.has(opsId);
+  if (!hasHydratedMahuRegistry) {
+    hydrateMahuRegistryFromStorage();
+    return mahuOpsIdRegistry.has(opsId);
+  }
+  return false;
 }
 
 /**

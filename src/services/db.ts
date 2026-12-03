@@ -74,6 +74,7 @@ export const ALL_OPS_PROFILE: OPSProfile = {
 class LocalDB {
   private state: DatabaseState;
   private inMemorySessionAdminId: string | null = null;
+  private cloudSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     this.state = this.loadFromStorage();
@@ -334,11 +335,25 @@ class LocalDB {
   }
 
   private saveToStorage(state: DatabaseState) {
+    if (this.cloudSaveTimer) {
+      clearTimeout(this.cloudSaveTimer);
+      this.cloudSaveTimer = null;
+    }
     try {
       localStorage.setItem(DB_KEY, JSON.stringify(state));
     } catch (e) {
       console.error('Failed to save to localStorage', e);
     }
+  }
+
+  private scheduleSaveToStorage() {
+    if (this.cloudSaveTimer) {
+      clearTimeout(this.cloudSaveTimer);
+    }
+    this.cloudSaveTimer = setTimeout(() => {
+      this.cloudSaveTimer = null;
+      this.saveToStorage(this.state);
+    }, 300);
   }
 
   // --- OPS Management ---
@@ -587,10 +602,16 @@ class LocalDB {
       const lockedPaymentAmounts: Record<string, number> = {};
       let lockedTotalIuran = 0;
 
+      const payByPelanggan = new Map<string, PembayaranIuran>();
+      for (let i = 0; i < this.state.pembayaranList.length; i++) {
+        const b = this.state.pembayaranList[i];
+        if (b && b.tahun === tahun && b.bulan === bulan) {
+          payByPelanggan.set(b.pelangganId, b);
+        }
+      }
+
       opsPelanggan.forEach(p => {
-        const byr = this.state.pembayaranList.find(
-          b => b.pelangganId === p.id && b.tahun === tahun && b.bulan === bulan
-        );
+        const byr = payByPelanggan.get(p.id);
         if (byr && (byr.jumlah || 0) > 0) {
           lockedPaymentAmounts[byr.id] = byr.jumlah;
           lockedTotalIuran += byr.jumlah;
@@ -896,12 +917,25 @@ class LocalDB {
    * Mengakumulasi seluruh pembayaran iuran bulan tersebut menjadi 1 baris di kasList
    * KECUALI jika bulan tersebut sudah dikunci (Tutup Buku), maka rekap tidak akan diubah.
    */
-  public syncRekapIuranBulananKeKas(opsId: string, tahun: number, bulan: number): TransaksiKas | null {
+  public syncRekapIuranBulananKeKas(
+    opsId: string,
+    tahun: number,
+    bulan: number,
+    skipSave: boolean = false
+  ): TransaksiKas | null {
     const targetOpsList = (opsId && opsId !== 'all')
       ? [opsId]
       : this.state.opsList.map(o => o.id).filter(id => id !== 'all');
 
     let lastRekap: TransaksiKas | null = null;
+
+    const payByPelanggan = new Map<string, PembayaranIuran>();
+    for (let i = 0; i < this.state.pembayaranList.length; i++) {
+      const b = this.state.pembayaranList[i];
+      if (b && b.tahun === tahun && b.bulan === bulan) {
+        payByPelanggan.set(b.pelangganId, b);
+      }
+    }
 
     targetOpsList.forEach(currentOpsId => {
       // Lindungi bulan yang sudah Tutup Buku (Terkunci)
@@ -918,16 +952,12 @@ class LocalDB {
       // Hitung per pelanggan persis seperti di Matriks Iuran (1 sel per pelanggan)
       let totalUang = 0;
       let totalRumah = 0;
-      const paymentDates: string[] = [];
 
       opsPelanggan.forEach(p => {
-        const byr = this.state.pembayaranList.find(
-          b => b.pelangganId === p.id && b.tahun === tahun && b.bulan === bulan
-        );
+        const byr = payByPelanggan.get(p.id);
         if (byr && (byr.jumlah || 0) > 0) {
           totalUang += byr.jumlah;
           totalRumah++;
-          if (byr.tanggalBayar) paymentDates.push(byr.tanggalBayar);
         }
       });
 
@@ -960,7 +990,9 @@ class LocalDB {
       }
     });
 
-    this.saveToStorage(this.state);
+    if (!skipSave) {
+      this.saveToStorage(this.state);
+    }
     return lastRekap;
   }
 
@@ -984,7 +1016,7 @@ class LocalDB {
       const yr = Number(tahunStr);
       const mo = Number(bulanStr);
       if (!this.isMonthLocked(opsId, yr, mo)) {
-        this.syncRekapIuranBulananKeKas(opsId, yr, mo);
+        this.syncRekapIuranBulananKeKas(opsId, yr, mo, true);
         count++;
       }
     });
@@ -999,11 +1031,13 @@ class LocalDB {
    */
   public syncAllIuranMatriksKeKas(
     tahun: number,
-    targetOpsId?: string
-  ): { count: number; totalUang: number; rekapList: TransaksiKas[] } {
+    targetOpsId?: string,
+    skipSave: boolean = false
+  ): { count: number; totalUang: number; rekapList: TransaksiKas[]; changedRekapList: TransaksiKas[] } {
     let totalUangSemua = 0;
     let countSynced = 0;
     const rekapList: TransaksiKas[] = [];
+    const changedRekapList: TransaksiKas[] = [];
 
     const targetList = (targetOpsId && targetOpsId !== 'all')
       ? [targetOpsId]
@@ -1013,7 +1047,7 @@ class LocalDB {
     const payMap = new Map<string, PembayaranIuran>();
     for (let i = 0; i < this.state.pembayaranList.length; i++) {
       const b = this.state.pembayaranList[i];
-      if (b.tahun === tahun) {
+      if (b && b.tahun === tahun) {
         payMap.set(`${b.pelangganId}_${b.bulan}`, b);
       }
     }
@@ -1031,7 +1065,6 @@ class LocalDB {
 
         let totalUang = 0;
         let totalRumah = 0;
-        const paymentDates: string[] = [];
 
         for (let pi = 0; pi < opsPelanggan.length; pi++) {
           const p = opsPelanggan[pi];
@@ -1039,7 +1072,6 @@ class LocalDB {
           if (byr && (byr.jumlah || 0) > 0) {
             totalUang += byr.jumlah;
             totalRumah++;
-            if (byr.tanggalBayar) paymentDates.push(byr.tanggalBayar);
           }
         }
 
@@ -1069,10 +1101,12 @@ class LocalDB {
             if (current.pemasukan !== totalUang || current.tanggal !== tanggalAkhirBulan || current.uraian !== rekapItem.uraian) {
               this.state.kasList[idx] = rekapItem;
               hasChanged = true;
+              changedRekapList.push(rekapItem);
             }
           } else {
             this.state.kasList.push(rekapItem);
             hasChanged = true;
+            changedRekapList.push(rekapItem);
           }
           rekapList.push(rekapItem);
         } else {
@@ -1085,10 +1119,10 @@ class LocalDB {
       }
     });
 
-    if (hasChanged) {
+    if (hasChanged && !skipSave) {
       this.saveToStorage(this.state);
     }
-    return { count: countSynced, totalUang: totalUangSemua, rekapList };
+    return { count: countSynced, totalUang: totalUangSemua, rekapList, changedRekapList };
   }
 
   // --- Transaksi Pengangkutan Management ---
@@ -1424,7 +1458,7 @@ class LocalDB {
             pengeluaran: Number(k.pengeluaran) || 0,
           }));
         // Always reconcile monthly rekapitulasi iuran for unlocked months so Arus Kas matches Matriks
-        this.syncAllIuranMatriksKeKas(2026);
+        this.syncAllIuranMatriksKeKas(2026, undefined, true);
       } else if (key === 'pengangkutanList') {
         this.state.pengangkutanList = items
           .filter(Boolean)
@@ -1461,7 +1495,7 @@ class LocalDB {
             tanggalBerhenti: p.tanggalBerhenti ? coerceDateString(p.tanggalBerhenti) : undefined,
             tarifPerBulan: Number(p.tarifPerBulan) || 20000,
           }));
-        this.syncAllIuranMatriksKeKas(2026);
+        this.syncAllIuranMatriksKeKas(2026, undefined, true);
       } else if (key === 'pembayaranList') {
         this.state.pembayaranList = items
           .filter(Boolean)
@@ -1475,7 +1509,7 @@ class LocalDB {
             jumlah: Number(b.jumlah) || 0,
             tanggalBayar: b.tanggalBayar ? coerceDateString(b.tanggalBayar) : undefined,
           }));
-        this.syncAllIuranMatriksKeKas(2026);
+        this.syncAllIuranMatriksKeKas(2026, undefined, true);
       } else if (key === 'opsList') {
         this.state.opsList = (items as OPSProfile[])
           .filter(o => o && o.id && o.id !== 'all')
@@ -1507,7 +1541,7 @@ class LocalDB {
       } else {
         (this.state as any)[key] = items;
       }
-      this.saveToStorage(this.state);
+      this.scheduleSaveToStorage();
     }
   }
 

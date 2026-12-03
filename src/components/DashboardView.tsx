@@ -131,12 +131,17 @@ export const DashboardView: React.FC<Props> = ({
   const activeTargetPelangganThisMonth = activePelanggan.filter(p =>
     isPelangganTargetDiBulan(p, selectedYear, currentMonthNum)
   );
+  const currentMonthPayMap = new Map<string, number>();
+  for (let i = 0; i < pembayaranList.length; i++) {
+    const b = pembayaranList[i];
+    if (b && Number(b.tahun) === selectedYear && Number(b.bulan) === currentMonthNum) {
+      currentMonthPayMap.set(b.pelangganId, Number(b.jumlah) || 0);
+    }
+  }
   const paidCountThisMonth = activeTargetPelangganThisMonth.filter(p => {
-    const byr = pembayaranList.find(
-      b => b.pelangganId === p.id && Number(b.tahun) === selectedYear && Number(b.bulan) === currentMonthNum
-    );
+    const paid = currentMonthPayMap.get(p.id) || 0;
     const tarif = getTarifPelangganBulan(p, selectedYear, currentMonthNum);
-    return (Number(byr?.jumlah) || 0) >= tarif;
+    return paid >= tarif;
   }).length;
   const collectionRate = activeTargetPelangganThisMonth.length > 0
     ? Math.min(100, Math.round((paidCountThisMonth / activeTargetPelangganThisMonth.length) * 100))

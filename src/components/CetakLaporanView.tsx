@@ -145,6 +145,17 @@ export const CetakLaporanView: React.FC<Props> = ({
 
   // --- REKAPITULASI IURAN (TAGIHAN vs REALISASI TERKUMPUL) ---
   // Monthly array 12 months for 1-year view or deep monthly drill-down
+  const yearPayMap = useMemo(() => {
+    const map = new Map<string, PembayaranIuran>();
+    for (let i = 0; i < pembayaranList.length; i++) {
+      const pay = pembayaranList[i];
+      if (pay && Number(pay.tahun) === selectedYear) {
+        map.set(`${pay.pelangganId}_${Number(pay.bulan)}`, pay);
+      }
+    }
+    return map;
+  }, [pembayaranList, selectedYear]);
+
   const monthlyIuranData = useMemo(() => {
     return Array.from({ length: 12 }, (_, idx) => {
       const m = idx + 1;
@@ -160,10 +171,8 @@ export const CetakLaporanView: React.FC<Props> = ({
       let belumBayarCount = 0;
 
       relevantPelanggan.forEach(p => {
-        const b = pembayaranList.find(
-          pay => pay.pelangganId === p.id && pay.tahun === selectedYear && pay.bulan === m
-        );
-        const amount = b?.jumlah || 0;
+        const b = yearPayMap.get(`${p.id}_${m}`);
+        const amount = Number(b?.jumlah) || 0;
         const tarif = getTarifPelangganBulan(p, selectedYear, m);
         const isTarget = isPelangganTargetDiBulan(p, selectedYear, m);
 
@@ -201,7 +210,7 @@ export const CetakLaporanView: React.FC<Props> = ({
         wargaBayarCount,
       };
     });
-  }, [relevantPelanggan, pembayaranList, selectedYear]);
+  }, [relevantPelanggan, yearPayMap, selectedYear]);
 
   // Overall Tagihan & Realisasi according to selected period
   const {
@@ -223,8 +232,8 @@ export const CetakLaporanView: React.FC<Props> = ({
       const payingCustomerIds = new Set<string>();
       relevantPelanggan.forEach(p => {
         for (let m = 1; m <= 12; m++) {
-          const byr = pembayaranList.find(b => b.pelangganId === p.id && b.tahun === selectedYear && b.bulan === m);
-          if (byr && (byr.jumlah || 0) > 0) {
+          const byr = yearPayMap.get(`${p.id}_${m}`);
+          if (byr && (Number(byr.jumlah) || 0) > 0) {
             payingCustomerIds.add(p.id);
             break;
           }
@@ -264,7 +273,7 @@ export const CetakLaporanView: React.FC<Props> = ({
         targetKKPeriode: mData.targetWargaCount,
       };
     }
-  }, [isTahunan, monthlyIuranData, selectedBulan, activePelanggan.length, relevantPelanggan, pembayaranList, selectedYear]);
+  }, [isTahunan, monthlyIuranData, selectedBulan, activePelanggan.length, relevantPelanggan, yearPayMap, selectedYear]);
 
   // Breakdown by customer category (Rumah Tangga vs Non Rumah Tangga)
   const kategoriBreakdown = useMemo(() => {
@@ -296,18 +305,14 @@ export const CetakLaporanView: React.FC<Props> = ({
       if (isTahunan) {
         return Array.from({ length: 12 }, (_, mIdx) => mIdx + 1).reduce((sumM, m) => {
           return sumM + list.reduce((sumP, p) => {
-            const byr = pembayaranList.find(
-              b => b.pelangganId === p.id && b.tahun === selectedYear && b.bulan === m
-            );
-            return sumP + (byr?.jumlah || 0);
+            const byr = yearPayMap.get(`${p.id}_${m}`);
+            return sumP + (Number(byr?.jumlah) || 0);
           }, 0);
         }, 0);
       } else {
         return list.reduce((sumP, p) => {
-          const byr = pembayaranList.find(
-            b => b.pelangganId === p.id && b.tahun === selectedYear && b.bulan === selectedBulan
-          );
-          return sumP + (byr?.jumlah || 0);
+          const byr = yearPayMap.get(`${p.id}_${selectedBulan}`);
+          return sumP + (Number(byr?.jumlah) || 0);
         }, 0);
       }
     };
@@ -327,20 +332,17 @@ export const CetakLaporanView: React.FC<Props> = ({
           const target = hitungTargetTagihanPelangganSetahun(p, selectedYear);
           let paid = 0;
           for (let m = 1; m <= 12; m++) {
-            const byr = pembayaranList.find(
-              b => b.pelangganId === p.id && b.tahun === selectedYear && b.bulan === m
-            );
-            paid += byr?.jumlah || 0;
+            const byr = yearPayMap.get(`${p.id}_${m}`);
+            paid += Number(byr?.jumlah) || 0;
           }
           return paid >= target && target > 0;
         }).length;
       } else {
         return list.filter(p => {
           const tarif = getTarifPelangganBulan(p, selectedYear, selectedBulan);
-          const pay = pembayaranList.find(
-            b => b.pelangganId === p.id && b.tahun === selectedYear && b.bulan === selectedBulan
-          );
-          return (pay?.jumlah || 0) >= tarif && (pay?.jumlah || 0) > 0;
+          const pay = yearPayMap.get(`${p.id}_${selectedBulan}`);
+          const amt = Number(pay?.jumlah) || 0;
+          return amt >= tarif && amt > 0;
         }).length;
       }
     };
@@ -359,7 +361,7 @@ export const CetakLaporanView: React.FC<Props> = ({
       nonRtTunggakan,
       nonRtLunas: countLunas(nonRtPelanggan),
     };
-  }, [relevantPelanggan, isTahunan, selectedYear, selectedBulan, periodPayments]);
+  }, [relevantPelanggan, isTahunan, selectedYear, selectedBulan, yearPayMap]);
 
   const handlePrint = () => {
     window.print();

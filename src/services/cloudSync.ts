@@ -124,14 +124,19 @@ class CloudSyncService {
       }
 
       this.startRealtimeListeners();
-
-      // Harmonisasi rekapitulasi iuran bulanan ke Cloud Firestore (hanya bulan yang terbuka)
-      const initialRekap = db.syncAllIuranMatriksKeKas(2026);
-      if (initialRekap.rekapList.length > 0) {
-        await this.batchImportToCloud('transaksi_kas', initialRekap.rekapList);
-      }
-
       this.setStatus('connected');
+
+      // Harmonisasi rekapitulasi iuran bulanan ke Cloud Firestore hanya jika ada selisih (non-blocking)
+      try {
+        const initialRekap = db.syncAllIuranMatriksKeKas(2026, undefined, true);
+        if (initialRekap.changedRekapList.length > 0) {
+          this.batchImportToCloud('transaksi_kas', initialRekap.changedRekapList).catch(err =>
+            console.warn('Background rekap sync skipped:', err)
+          );
+        }
+      } catch (rekapErr) {
+        console.warn('Initial rekap harmonization warning:', rekapErr);
+      }
     } catch (err) {
       console.warn('Cloud sync offline or error:', err);
       this.setStatus('offline');
@@ -291,9 +296,11 @@ class CloudSyncService {
         });
         if (items.length > 0) {
           db.syncFromCloud('pembayaranList', items);
-          const syncRes = db.syncAllIuranMatriksKeKas(2026);
-          if (syncRes.rekapList.length > 0) {
-            this.batchImportToCloud('transaksi_kas', syncRes.rekapList);
+          const syncRes = db.syncAllIuranMatriksKeKas(2026, undefined, true);
+          if (syncRes.changedRekapList.length > 0) {
+            this.batchImportToCloud('transaksi_kas', syncRes.changedRekapList).catch(err =>
+              console.warn('Rekap sync skipped:', err)
+            );
           }
           this.notifyDataSynced();
         }
