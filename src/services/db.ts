@@ -1155,6 +1155,11 @@ class LocalDB {
         item.karungAnorganik = kAnorg;
         item.beratRataKarungAnorganik = rAnorg;
         item.ketinggianAnorganikCm = 0;
+      } else if (item.metodeAnorganik === 'timbang') {
+        beratAnorg = Number(Math.max(0, Number(item.beratAnorganikKg) || 0).toFixed(1));
+        const densAnorg = item.densitasAnorganik || 108.32;
+        volAnorg = densAnorg > 0 ? Number((beratAnorg / densAnorg).toFixed(2)) : 0;
+        item.ketinggianAnorganikCm = 0;
       } else {
         volAnorg = (p * l * (item.ketinggianAnorganikCm || 0)) / 1000000;
         beratAnorg = volAnorg * (item.densitasAnorganik || 127);

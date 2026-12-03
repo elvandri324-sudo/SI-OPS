@@ -262,8 +262,16 @@ export const PengangkutanView: React.FC<Props> = ({
         it.densitasOrganik || 320,
         it.volumeOrganikM3 || 0,
         it.beratOrganikKg || 0,
-        it.ketinggianAnorganikCm || 0,
-        it.densitasAnorganik || 127,
+        it.metodeAnorganik === 'timbang'
+          ? 'Timbang Langsung'
+          : it.metodeAnorganik === 'karung'
+          ? `${it.karungAnorganik || 0} Karung`
+          : it.ketinggianAnorganikCm || 0,
+        it.metodeAnorganik === 'timbang'
+          ? 'Timbang Langsung'
+          : it.metodeAnorganik === 'karung'
+          ? `${it.beratRataKarungAnorganik || 12} kg/krg`
+          : it.densitasAnorganik || 127,
         it.volumeAnorganikM3 || 0,
         it.beratAnorganikKg || 0,
         Number(((it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0)).toFixed(1)),
@@ -388,7 +396,11 @@ export const PengangkutanView: React.FC<Props> = ({
         it.ketinggianOrganikCm || 0,
         formatNumberID(it.volumeOrganikM3 || 0, 2),
         formatNumberID(it.beratOrganikKg || 0, 1),
-        it.ketinggianAnorganikCm || 0,
+        it.metodeAnorganik === 'timbang'
+          ? 'Timbang'
+          : it.metodeAnorganik === 'karung'
+          ? `${it.karungAnorganik || 0} Krg`
+          : it.ketinggianAnorganikCm || 0,
         formatNumberID(it.volumeAnorganikM3 || 0, 2),
         formatNumberID(it.beratAnorganikKg || 0, 1),
         formatNumberID((it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0), 1),
@@ -1070,9 +1082,11 @@ export const PengangkutanView: React.FC<Props> = ({
                   paginatedList.map(item => {
                     const isSelected = selectedIds.includes(item.id);
                     const totalBerat = (item.beratOrganikKg || 0) + (item.beratAnorganikKg || 0);
+                    const isAnorgTimbang = item.metodeAnorganik === 'timbang';
                     const isAnorgKarung =
-                      item.metodeAnorganik === 'karung' ||
-                      ((item.karungAnorganik || 0) > 0 && !(item.ketinggianAnorganikCm || 0));
+                      !isAnorgTimbang &&
+                      (item.metodeAnorganik === 'karung' ||
+                        ((item.karungAnorganik || 0) > 0 && !(item.ketinggianAnorganikCm || 0)));
 
                     return (
                       <tr
@@ -1121,11 +1135,15 @@ export const PengangkutanView: React.FC<Props> = ({
                           {formatNumberID(item.beratOrganikKg || 0, 1)}
                         </td>
 
-                        {/* Anorganik (Mendukung Dimensi Bak cm maupun Jumlah Karung untuk OPS Ouw) */}
+                        {/* Anorganik (Mendukung Dimensi Bak cm, Jumlah Karung OPS Ouw, maupun Timbang Langsung OPS Mahu) */}
                         <td className="px-2 py-2 text-center text-amber-900 bg-yellow-50/30 border-r border-slate-200">
                           {isAnorgKarung ? (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-950 font-bold text-[10px]">
                               {item.karungAnorganik || 0} Krg
+                            </span>
+                          ) : isAnorgTimbang ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-950 font-bold text-[10px]">
+                              Timbang
                             </span>
                           ) : (
                             <span>{item.ketinggianAnorganikCm || 0} cm</span>
@@ -1134,6 +1152,8 @@ export const PengangkutanView: React.FC<Props> = ({
                         <td className="px-2 py-2 text-center text-slate-500 text-2xs bg-yellow-50/30 border-r border-slate-200">
                           {isAnorgKarung
                             ? `${item.beratRataKarungAnorganik || 12} kg/krg`
+                            : isAnorgTimbang
+                            ? 'Langsung'
                             : `${item.densitasAnorganik || 127}`}
                         </td>
                         <td className="px-2 py-2 text-right text-amber-950 bg-yellow-50/50 border-r border-slate-200">
