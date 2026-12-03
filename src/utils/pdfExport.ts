@@ -33,7 +33,20 @@ export interface ExportPDFOptions {
   ketuaName?: string;
   adminName?: string;
   kepalaNegeriName?: string;
+  villageName?: string;
   signatures?: PDFSignatureItem[];
+}
+
+export function extractVillageName(opsName?: string): string {
+  const raw = (opsName || '').trim();
+  if (!raw || raw.toUpperCase().includes('SISTEM INFORMASI')) {
+    return '..................';
+  }
+  const cleaned = raw
+    .replace(/^OPS\s+/i, '')
+    .replace(/^(Negeri|Desa|Kelurahan|Kampung)\s+/i, '')
+    .trim();
+  return cleaned || raw;
 }
 
 export function downloadPDF(options: ExportPDFOptions): void {
@@ -51,19 +64,9 @@ export function downloadPDF(options: ExportPDFOptions): void {
     ketuaName,
     adminName,
     kepalaNegeriName,
+    villageName,
     signatures,
   } = options;
-
-  const now = new Date();
-  const dateOnlyStr = now.toLocaleDateString('id-ID', {
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-  });
-  const printDateStr = `Dicetak: ${dateOnlyStr} ${now.toLocaleTimeString('id-ID', {
-    hour: '2-digit',
-    minute: '2-digit',
-  })}`;
 
   // Resolve Signatory Names from options or saved OPS profile in localStorage
   let resolvedKetua = ketuaName?.trim();
@@ -195,14 +198,13 @@ export function downloadPDF(options: ExportPDFOptions): void {
     doc.setFontSize(13);
     doc.text(title, marginX, 14.5);
 
-    // Subtitle & Print Timestamp
+    // Subtitle
     doc.setTextColor(204, 251, 241);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     if (subtitle) {
       doc.text(subtitle, marginX, 20.5);
     }
-    doc.text(printDateStr, pageWidth - marginX, 20.5, { align: 'right' });
 
     let currentY = 30;
 
@@ -470,11 +472,16 @@ export function downloadPDF(options: ExportPDFOptions): void {
   const usableWidth = pageWidth - marginX * 2;
   const colW = usableWidth / activeSignatures.length;
 
-  // Date line on the right above signature columns
+  // Place & blank date line above rightmost signature column (e.g., "Mahu, .................. 20...")
+  const resolvedVillage = extractVillageName(villageName || opsName);
+  const placeDateText = `${resolvedVillage}, .................. 20...`;
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(71, 85, 105);
-  doc.text(`Tanggal: ${dateOnlyStr}`, pageWidth - marginX, sigY, { align: 'right' });
+  const rightColCenterX = marginX + colW * (activeSignatures.length - 0.5);
+  const placeDateWidth = doc.getTextWidth(placeDateText);
+  const clampedPlaceDateX = Math.min(rightColCenterX, pageWidth - marginX - placeDateWidth / 2);
+  doc.text(placeDateText, clampedPlaceDateX, sigY, { align: 'center' });
 
   const rowTopLabelY = sigY + 6;
   const rowRoleTitleY = sigY + 10.5;

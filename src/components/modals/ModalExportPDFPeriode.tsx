@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, FileText, Calendar, Download } from 'lucide-react';
-import { MONTH_NAMES_ID, MONTH_SHORT_ID } from '../../utils/format';
+import { MONTH_NAMES_ID, MONTH_SHORT_ID, parseYearMonthFromDate } from '../../utils/format';
 
 export interface ExportPDFPeriod {
   year: number;
@@ -45,17 +45,28 @@ export function buildExportPDFPeriod(
 }
 
 /**
- * Mengecek apakah tanggal string (format YYYY-MM-DD atau ISO) masuk dalam periode bulan terpilih.
+ * Mengecek apakah tanggal string (berbagai format YYYY-MM-DD, DD/MM/YYYY, dll.) masuk dalam periode bulan terpilih.
  */
 export function isDateInExportPeriod(
   dateStr: string | undefined,
   period: ExportPDFPeriod
 ): boolean {
-  if (!dateStr || dateStr.length < 7) return false;
-  const y = parseInt(dateStr.slice(0, 4), 10);
-  const m = parseInt(dateStr.slice(5, 7), 10);
-  if (Number.isNaN(y) || Number.isNaN(m)) return false;
-  return y === period.year && m >= period.startMonth && m <= period.endMonth;
+  const parsed = parseYearMonthFromDate(dateStr);
+  if (!parsed) return false;
+  return parsed.year === period.year && parsed.month >= period.startMonth && parsed.month <= period.endMonth;
+}
+
+/**
+ * Mengecek apakah tanggal string berada SEBELUM bulan awal periode export terpilih.
+ * Transaksi tanpa tanggal yang valid diurutkan paling awal pada buku kas, sehingga turut dihitung dalam saldo awal.
+ */
+export function isDateBeforeExportPeriod(
+  dateStr: string | undefined,
+  period: ExportPDFPeriod
+): boolean {
+  const parsed = parseYearMonthFromDate(dateStr);
+  if (!parsed) return true;
+  return parsed.year < period.year || (parsed.year === period.year && parsed.month < period.startMonth);
 }
 
 interface Props {

@@ -191,18 +191,145 @@ export function parseYearMonthFromDate(dateStr?: string): { year: number; month:
   return null;
 }
 
+export function normalizeDateToISO(dateStr?: string): string {
+  if (!dateStr || typeof dateStr !== 'string') return '';
+  const s = dateStr.trim();
+  if (!s || s === '-') return '';
+
+  // 1. YYYY-MM-DD or YYYY/M/D
+  const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (isoMatch) {
+    const year = parseInt(isoMatch[1], 10);
+    const month = parseInt(isoMatch[2], 10);
+    const day = parseInt(isoMatch[3], 10);
+    if (year >= 1900 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+  }
+
+  // 2. DD-MM-YYYY or DD/MM/YYYY or DD.MM.YYYY
+  const dmyMatch = s.match(/^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{4})/);
+  if (dmyMatch) {
+    let day = parseInt(dmyMatch[1], 10);
+    let month = parseInt(dmyMatch[2], 10);
+    const year = parseInt(dmyMatch[3], 10);
+    if (month > 12 && day <= 12) {
+      const tmp = day;
+      day = month;
+      month = tmp;
+    }
+    if (year >= 1900 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+  }
+
+  // 3. Fallback using year & month only
+  const ym = parseYearMonthFromDate(s);
+  if (ym) {
+    return `${ym.year}-${String(ym.month).padStart(2, '0')}-01`;
+  }
+
+  return '';
+}
+
+export function compareKasChronological(
+  a: { id?: string; tanggal?: string },
+  b: { id?: string; tanggal?: string }
+): number {
+  const keyA = normalizeDateToISO(a.tanggal);
+  const keyB = normalizeDateToISO(b.tanggal);
+  if (keyA !== keyB) {
+    return keyA.localeCompare(keyB);
+  }
+  // Pada tanggal yang sama, letakkan baris Rekap Iuran Bulanan di urutan terakhir
+  const isRekapA = (a.id || '').startsWith('kas-rekap-') ? 1 : 0;
+  const isRekapB = (b.id || '').startsWith('kas-rekap-') ? 1 : 0;
+  if (isRekapA !== isRekapB) {
+    return isRekapA - isRekapB;
+  }
+  return 0;
+}
+
+const mahuOpsIdRegistry = new Set<string>(['ops-mahu', 'ops-mh']);
+
+export function syncMahuOpsIdsFromList(
+  opsList?: Array<{ id?: string; nama?: string; kode?: string; wilayah?: string }>
+): void {
+  if (!Array.isArray(opsList)) return;
+  opsList.forEach(o => {
+    if (!o?.id) return;
+    const id = o.id.toLowerCase();
+    const nama = (o.nama || '').toLowerCase();
+    const kode = (o.kode || '').toUpperCase();
+    const wilayah = (o.wilayah || '').toLowerCase();
+    if (
+      id === 'ops-mahu' ||
+      id === 'ops-mh' ||
+      id.includes('mahu') ||
+      nama.includes('mahu') ||
+      wilayah.includes('mahu') ||
+      kode === 'MH' ||
+      kode === 'OPS-MH' ||
+      kode.includes('MAHU')
+    ) {
+      mahuOpsIdRegistry.add(o.id);
+    }
+  });
+}
+
+function hydrateMahuRegistryFromStorage(): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem('si_ops_local_database_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.opsList)) {
+          syncMahuOpsIdsFromList(parsed.opsList);
+        }
+      }
+      const savedOpsRaw = localStorage.getItem('siops_ops_v1');
+      if (savedOpsRaw) {
+        const parsedOps = JSON.parse(savedOpsRaw);
+        if (Array.isArray(parsedOps)) {
+          syncMahuOpsIdsFromList(parsedOps);
+        }
+      }
+    }
+  } catch {
+    // ignore storage access errors
+  }
+}
+
+export function isMahuOpsId(opsId?: string): boolean {
+  if (!opsId) return false;
+  if (mahuOpsIdRegistry.has(opsId)) return true;
+  const lower = opsId.toLowerCase();
+  if (lower === 'ops-mahu' || lower === 'ops-mh' || lower.includes('mahu')) {
+    mahuOpsIdRegistry.add(opsId);
+    return true;
+  }
+  hydrateMahuRegistryFromStorage();
+  return mahuOpsIdRegistry.has(opsId);
+}
+
 /**
  * Menentukan apakah pelanggan dihitung dalam target tagihan pada tahun & bulan (1-12) tertentu.
  * Aturan:
+ * - Khusus OPS Negeri Mahu, layanan baru dimulai per 1 April 2026 sehingga bulan sebelum April 2026 tidak dihitung.
  * - Dihitung mulai dari bulan dia terdaftar sebagai pelanggan (tanggalMulai) hingga bulan terakhir setiap tahunnya (Desember / bulan 12).
  * - Jika pelanggan berstatus 'Berhenti' dengan tanggalBerhenti, target dihitung hanya sampai bulan berhentinya.
  * - Jika pelanggan non-aktif tanpa tanggal berhenti atau sudah berhenti sebelum tahun bersangkutan, tidak dihitung dalam target.
  */
 export function isPelangganTargetDiBulan(
-  pelanggan: { status: string; tanggalMulai?: string; tanggalBerhenti?: string },
+  pelanggan: { opsId?: string; status: string; tanggalMulai?: string; tanggalBerhenti?: string },
   tahun: number,
   bulan: number
 ): boolean {
+  // 0. Aturan khusus OPS Negeri Mahu: layanan resmi dimulai 1 April 2026
+  if (isMahuOpsId(pelanggan.opsId) && (tahun < 2026 || (tahun === 2026 && bulan < 4))) {
+    return false;
+  }
+
   // 1. Cek tanggal mulai terdaftar
   const parsedStart = parseYearMonthFromDate(pelanggan.tanggalMulai);
   if (parsedStart) {
@@ -232,7 +359,7 @@ export function isPelangganTargetDiBulan(
  * Menghitung akumulasi bulan sejak pelanggan terdaftar hingga bulan terakhir tahun tersebut (Desember).
  */
 export function hitungBulanTargetPelangganSetahun(
-  pelanggan: { status: string; tanggalMulai?: string; tanggalBerhenti?: string },
+  pelanggan: { opsId?: string; status: string; tanggalMulai?: string; tanggalBerhenti?: string },
   tahun: number
 ): number {
   let count = 0;

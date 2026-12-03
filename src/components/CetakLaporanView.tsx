@@ -20,11 +20,12 @@ import {
   hitungTargetTagihanPelangganSetahun,
   hitungBulanTargetPelangganSetahun,
 } from '../utils/format';
-import { downloadPDF } from '../utils/pdfExport';
+import { downloadPDF, extractVillageName } from '../utils/pdfExport';
 import {
   ModalExportPDFPeriode,
   ExportPDFPeriod,
   isDateInExportPeriod,
+  isDateBeforeExportPeriod,
 } from './modals/ModalExportPDFPeriode';
 import {
   Printer,
@@ -390,9 +391,26 @@ export const CetakLaporanView: React.FC<Props> = ({
       const expTotalSampahKg = expTotalBeratOrg + expTotalBeratAnorg;
       const expTotalSampahTon = expTotalSampahKg / 1000;
 
+      const prevKasItems = kasList.filter(k => isDateBeforeExportPeriod(k.tanggal, period));
+      const expSaldoSebelumnya =
+        prevKasItems.length > 0
+          ? prevKasItems[prevKasItems.length - 1].saldo ??
+            prevKasItems.reduce(
+              (s, k) => s + (Number(k.pemasukan) || 0) - (Number(k.pengeluaran) || 0),
+              0
+            )
+          : 0;
+      const isPartialOrCarryOver =
+        period.startMonth > 1 || period.endMonth < 12 || prevKasItems.length > 0;
+      const prevMonthLabel =
+        period.startMonth > 1
+          ? `${MONTH_NAMES_ID[period.startMonth - 2]} ${period.year}`
+          : `Desember ${period.year - 1}`;
+
       const expTotalPemasukan = expKas.reduce((s, k) => s + (k.pemasukan || 0), 0);
       const expTotalPengeluaran = expKas.reduce((s, k) => s + (k.pengeluaran || 0), 0);
       const expNetKas = expTotalPemasukan - expTotalPengeluaran;
+      const expSaldoAkhir = expSaldoSebelumnya + expNetKas;
 
       const expMonthlyIuran = monthNumbers.map(mNum => {
         const targetPel = relevantPelanggan.filter(p => isPelangganTargetDiBulan(p, period.year, mNum));
@@ -517,8 +535,18 @@ export const CetakLaporanView: React.FC<Props> = ({
           iuranTable,
           {
             title: `LAPORAN ARUS KAS OPS (${period.periodLabel.toUpperCase()})`,
-            headers: ['Komponen Keuangan', 'Pemasukan (Rp)', 'Pengeluaran (Rp)', 'Surplus / Defisit'],
+            headers: ['Komponen Keuangan', 'Pemasukan (Rp)', 'Pengeluaran (Rp)', 'Saldo / Selisih (Rp)'],
             rows: [
+              ...(isPartialOrCarryOver
+                ? [
+                    [
+                      `Saldo Akhir Bulan Sebelumnya (${prevMonthLabel})`,
+                      '-',
+                      '-',
+                      formatRupiah(expSaldoSebelumnya, false),
+                    ],
+                  ]
+                : []),
               [
                 'Total Transaksi Kas Masuk & Keluar',
                 formatRupiah(expTotalPemasukan, false),
@@ -526,7 +554,14 @@ export const CetakLaporanView: React.FC<Props> = ({
                 formatRupiah(expNetKas, false),
               ],
             ],
-            footRows: [['SELISIH BERSIH PERIODE', '-', '-', formatRupiah(expNetKas, false)]],
+            footRows: [
+              [
+                isPartialOrCarryOver ? 'SALDO KAS AKHIR PERIODE' : 'SELISIH BERSIH PERIODE',
+                '-',
+                '-',
+                formatRupiah(isPartialOrCarryOver ? expSaldoAkhir : expNetKas, false),
+              ],
+            ],
           },
         ],
       });
@@ -1209,11 +1244,12 @@ export const CetakLaporanView: React.FC<Props> = ({
 
             {/* Signature Block (Tanda Tangan Pengurus OPS & Kepala Pemerintah Negeri) */}
             <div className="pt-8 print-break-inside-avoid">
-              <div className="text-right text-xs text-slate-600 mb-3">
-                Tanggal:{' '}
-                {isTahunan
-                  ? `31 Desember ${selectedYear}`
-                  : `${new Date().getDate()} ${monthName} ${selectedYear}`}
+              <div className="grid grid-cols-3 gap-4 text-center text-xs mb-2">
+                <div></div>
+                <div></div>
+                <div className="text-slate-600">
+                  {extractVillageName(activeOPS.nama)}, .................. 20...
+                </div>
               </div>
               <div className="grid grid-cols-3 gap-4 text-center text-xs">
                 <div>

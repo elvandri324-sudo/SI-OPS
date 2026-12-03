@@ -70,7 +70,14 @@ export const ModalFormPelanggan: React.FC<Props> = ({
       });
       setTargetOPSId(editingPelanggan.opsId);
     } else {
-      setTargetOPSId(activeOPSId === 'all' && opsList.length > 0 ? opsList[0].id : activeOPSId);
+      const resolvedDefaultOpsId =
+        activeOPSId === 'all' && opsList.length > 0 ? opsList[0].id : activeOPSId;
+      const resolvedOpsObj = opsList.find(o => o.id === resolvedDefaultOpsId);
+      const isDefaultMahu =
+        resolvedDefaultOpsId === 'ops-mahu' ||
+        (resolvedOpsObj?.kode || '').toUpperCase().includes('MH') ||
+        (resolvedOpsObj?.nama || '').toLowerCase().includes('mahu');
+      setTargetOPSId(resolvedDefaultOpsId);
       setFormData({
         nama: '',
         kategori: 'Rumah Tangga',
@@ -79,7 +86,7 @@ export const ModalFormPelanggan: React.FC<Props> = ({
         zona: 'Zona 1',
         sektor: 'Sektor 1',
         unit: 'Unit 1',
-        tanggalMulai: '2026-02-01',
+        tanggalMulai: isDefaultMahu ? '2026-04-01' : '2026-02-01',
         status: 'Aktif',
         tarifPerBulan: defaultTarif || 20000,
         catatan: '',
@@ -109,7 +116,7 @@ export const ModalFormPelanggan: React.FC<Props> = ({
       rt: isOuw ? '-' : (formData.rt?.trim() || '01'),
       jumlahPenghuniRumah: penghuni,
       jumlahAnggotaKeluarga: penghuni,
-      tanggalMulai: formData.tanggalMulai || '2026-02-01',
+      tanggalMulai: formData.tanggalMulai || (isMahu ? '2026-04-01' : '2026-02-01'),
       status: (formData.status as StatusPelanggan) || 'Aktif',
       tarifPerBulan: Number(formData.tarifPerBulan) || 20000,
       catatan: formData.catatan || '',

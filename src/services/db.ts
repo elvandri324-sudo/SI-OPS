@@ -23,7 +23,14 @@ import {
   INITIAL_JENIS_DAUR_ULANG,
   INITIAL_TRANSAKSI_DAUR_ULANG,
 } from './seedData';
-import { getLastDateOfMonth, MONTH_NAMES_ID, getDefaultArmadaOPS, getDefaultDensitasOPS } from '../utils/format';
+import {
+  getLastDateOfMonth,
+  MONTH_NAMES_ID,
+  getDefaultArmadaOPS,
+  getDefaultDensitasOPS,
+  compareKasChronological,
+  syncMahuOpsIdsFromList,
+} from '../utils/format';
 
 const DB_KEY = 'si_ops_local_database_v1';
 
@@ -332,10 +339,12 @@ class LocalDB {
 
   // --- OPS Management ---
   public getOPSList(): OPSProfile[] {
+    syncMahuOpsIdsFromList(this.state.opsList);
     return this.state.opsList;
   }
 
   public getActiveOPS(): OPSProfile {
+    syncMahuOpsIdsFromList(this.state.opsList);
     if (this.state.activeOPSId === 'all') {
       return ALL_OPS_PROFILE;
     }
@@ -356,6 +365,7 @@ class LocalDB {
       this.state.opsList.push(ops);
       this.ensureAdminAccountForOPS(ops);
     }
+    syncMahuOpsIdsFromList(this.state.opsList);
     this.saveToStorage(this.state);
   }
 
@@ -1265,10 +1275,10 @@ class LocalDB {
       list = list.filter(k => k.opsId === opsId);
     }
     // Sort chronologically ascending to calculate running balance
-    const sorted = [...list].sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+    const sorted = [...list].sort(compareKasChronological);
     let currentBalance = 0;
     return sorted.map(item => {
-      currentBalance = currentBalance + (item.pemasukan || 0) - (item.pengeluaran || 0);
+      currentBalance = currentBalance + (Number(item.pemasukan) || 0) - (Number(item.pengeluaran) || 0);
       return {
         ...item,
         saldo: currentBalance,
@@ -1417,6 +1427,7 @@ class LocalDB {
               : {}),
           };
         });
+        syncMahuOpsIdsFromList(this.state.opsList);
       } else {
         (this.state as any)[key] = items;
       }

@@ -405,7 +405,7 @@ export const DaurUlangView: React.FC<Props> = ({
     doc.text(`LAPORAN SAMPAH DAUR ULANG SIAP JUAL (${period.periodLabel.toUpperCase()})`, 14, 15);
     doc.setFontSize(9);
     doc.text(
-      `Periode: ${period.periodLabel} | Dicetak: ${new Date().toLocaleString('id-ID')} | Masuk: ${formatNumberID(totalMasukPeriod, 1)} kg | Keluar: ${formatNumberID(totalKeluarPeriod, 1)} kg | Stok Aktif: ${formatNumberID(totalStokKg, 1)} kg`,
+      `Periode: ${period.periodLabel} | Masuk: ${formatNumberID(totalMasukPeriod, 1)} kg | Keluar: ${formatNumberID(totalKeluarPeriod, 1)} kg | Stok Aktif: ${formatNumberID(totalStokKg, 1)} kg`,
       14,
       22
     );

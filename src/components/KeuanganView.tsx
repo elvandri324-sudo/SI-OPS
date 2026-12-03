@@ -1,6 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { TransaksiKas, OPSProfile, KategoriKas, Pelanggan, PembayaranIuran, KunciBulanKas } from '../types/ops';
-import { formatRupiah, downloadCSV, MONTH_SHORT_ID, MONTH_NAMES_ID } from '../utils/format';
+import {
+  formatRupiah,
+  downloadCSV,
+  MONTH_SHORT_ID,
+  MONTH_NAMES_ID,
+  compareKasChronological,
+  parseYearMonthFromDate,
+} from '../utils/format';
 import { downloadPDF } from '../utils/pdfExport';
 import {
   Wallet,
@@ -28,6 +35,7 @@ import {
   ModalExportPDFPeriode,
   ExportPDFPeriod,
   isDateInExportPeriod,
+  isDateBeforeExportPeriod,
 } from './modals/ModalExportPDFPeriode';
 import { GrafikIuranVsPengeluaran } from './GrafikIuranVsPengeluaran';
 import { Pagination } from './Pagination';
@@ -92,10 +100,34 @@ export const KeuanganView: React.FC<Props> = ({
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(20);
 
+  // Reset filterOPS setiap kali unit OPS aktif berubah agar tidak tertinggal filter lama
+  useEffect(() => {
+    setFilterOPS('all');
+  }, [activeOPS.id]);
+
   // Reset page whenever filters change
   useEffect(() => {
     setCurrentPage(1);
   }, [filterYear, filterMonth, filterOPS, filterKategori, searchQuery]);
+
+  const effectiveFilterOPS = activeOPS.id === 'all' ? filterOPS : 'all';
+
+  // Sumber kebenaran tunggal untuk urutan kronologis & saldo berjalan (identik di layar & PDF)
+  const scopedKasWithSaldo = (() => {
+    const scoped =
+      effectiveFilterOPS === 'all'
+        ? kasList
+        : kasList.filter(item => item.opsId === effectiveFilterOPS);
+    const sorted = [...scoped].sort(compareKasChronological);
+    let running = 0;
+    return sorted.map(item => {
+      running = running + (Number(item.pemasukan) || 0) - (Number(item.pengeluaran) || 0);
+      return {
+        ...item,
+        saldo: running,
+      };
+    });
+  })();
 
   // Daftar tahun unik (termasuk 2025 dan tahun yang ada di kasList)
   const availableYears = Array.from(
@@ -103,25 +135,28 @@ export const KeuanganView: React.FC<Props> = ({
       String(selectedYear),
       '2026',
       '2025',
-      ...kasList.map(k => k.tanggal?.slice(0, 4)).filter(Boolean),
+      ...scopedKasWithSaldo
+        .map(k => {
+          const parsed = parseYearMonthFromDate(k.tanggal);
+          return parsed ? String(parsed.year) : k.tanggal?.slice(0, 4);
+        })
+        .filter(Boolean),
     ])
   ).sort((a, b) => b.localeCompare(a));
 
   // Filtered transactions (tampilkan semua data walaupun diinput sebelum tahun 2026 jika filterYear === 'all')
-  const filteredKas = kasList.filter(item => {
-    const matchesYear = filterYear === 'all' || item.tanggal.startsWith(filterYear);
-    const matchesMonth =
-      filterMonth === 'all' ||
-      (filterYear === 'all'
-        ? item.tanggal.slice(5, 7) === filterMonth
-        : item.tanggal.startsWith(`${filterYear}-${filterMonth}`));
-    const matchesOPS = filterOPS === 'all' || item.opsId === filterOPS;
+  const filteredKas = scopedKasWithSaldo.filter(item => {
+    const parsed = parseYearMonthFromDate(item.tanggal);
+    const itemYear = parsed ? String(parsed.year) : item.tanggal.slice(0, 4);
+    const itemMonth = parsed ? String(parsed.month).padStart(2, '0') : item.tanggal.slice(5, 7);
+    const matchesYear = filterYear === 'all' || itemYear === filterYear;
+    const matchesMonth = filterMonth === 'all' || itemMonth === filterMonth;
     const matchesKat = filterKategori === 'all' || item.kategori === filterKategori;
     const matchesSearch =
       item.uraian.toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.noBukti.toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.kategori.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesYear && matchesMonth && matchesOPS && matchesKat && matchesSearch;
+    return matchesYear && matchesMonth && matchesKat && matchesSearch;
   });
 
   // Pagination slice
@@ -159,16 +194,24 @@ export const KeuanganView: React.FC<Props> = ({
     }
   };
 
-  // Calculate annual summary table by 12 months (Exact replica of image 7)
-  let cumulativeBalance = 0;
+  // Calculate annual summary table by 12 months (melanjutkan saldo akhir tahun sebelumnya)
+  let cumulativeBalance = scopedKasWithSaldo
+    .filter(k => {
+      const parsed = parseYearMonthFromDate(k.tanggal);
+      return !parsed || parsed.year < selectedYear;
+    })
+    .reduce((s, it) => s + (Number(it.pemasukan) || 0) - (Number(it.pengeluaran) || 0), 0);
+
   const annualReportRows = Array.from({ length: 12 }, (_, idx) => {
     const mNum = idx + 1;
-    const mStr = String(mNum).padStart(2, '0');
     const label = `${selectedYear}-${MONTH_SHORT_ID[idx]}`;
 
-    const items = kasList.filter(k => k.tanggal.startsWith(`${selectedYear}-${mStr}`));
-    const pemasukan = items.reduce((s, it) => s + (it.pemasukan || 0), 0);
-    const pengeluaran = items.reduce((s, it) => s + (it.pengeluaran || 0), 0);
+    const items = scopedKasWithSaldo.filter(k => {
+      const parsed = parseYearMonthFromDate(k.tanggal);
+      return parsed !== null && parsed.year === selectedYear && parsed.month === mNum;
+    });
+    const pemasukan = items.reduce((s, it) => s + (Number(it.pemasukan) || 0), 0);
+    const pengeluaran = items.reduce((s, it) => s + (Number(it.pengeluaran) || 0), 0);
 
     // Saldo akhir accumulates month-by-month
     cumulativeBalance = cumulativeBalance + pemasukan - pengeluaran;
@@ -285,15 +328,14 @@ export const KeuanganView: React.FC<Props> = ({
 
   // Filter kas berdasarkan periode export PDF (tetap mengikuti filter OPS, Kategori, & Pencarian)
   const getExportKasForPeriod = (period: ExportPDFPeriod) =>
-    kasList.filter(item => {
+    scopedKasWithSaldo.filter(item => {
       if (!isDateInExportPeriod(item.tanggal, period)) return false;
-      const matchesOPS = filterOPS === 'all' || item.opsId === filterOPS;
       const matchesKat = filterKategori === 'all' || item.kategori === filterKategori;
       const matchesSearch =
         item.uraian.toLowerCase().includes(searchQuery.toLowerCase()) ||
         item.noBukti.toLowerCase().includes(searchQuery.toLowerCase()) ||
         item.kategori.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchesOPS && matchesKat && matchesSearch;
+      return matchesKat && matchesSearch;
     });
 
   // Buka modal pilih periode mulai bulan - sampai bulan sebelum Export PDF
@@ -306,12 +348,26 @@ export const KeuanganView: React.FC<Props> = ({
     const periodLabel = period.periodLabel;
     const exportKas = getExportKasForPeriod(period);
 
-    if (activeSubTab === 'bukuKas') {
-      const totalMasuk = exportKas.reduce((s, k) => s + (k.pemasukan || 0), 0);
-      const totalKeluar = exportKas.reduce((s, k) => s + (k.pengeluaran || 0), 0);
-      const saldoAkhirKas = totalMasuk - totalKeluar;
+    // Ambil saldo akhir transaksi terakhir sebelum bulan awal periode langsung dari scopedKasWithSaldo
+    // sehingga 100% identik dengan kolom Saldo pada tabel Buku Kas di layar
+    const prevKasItems = scopedKasWithSaldo.filter(item =>
+      isDateBeforeExportPeriod(item.tanggal, period)
+    );
+    const saldoSebelumnya =
+      prevKasItems.length > 0 ? prevKasItems[prevKasItems.length - 1].saldo || 0 : 0;
+    const isPartialOrCarryOver =
+      period.startMonth > 1 || period.endMonth < 12 || prevKasItems.length > 0;
+    const prevMonthLabel =
+      period.startMonth > 1
+        ? `${MONTH_NAMES_ID[period.startMonth - 2]} ${period.year}`
+        : `Desember ${period.year - 1}`;
 
-      let runningSaldo = 0;
+    if (activeSubTab === 'bukuKas') {
+      const totalMasuk = exportKas.reduce((s, k) => s + (Number(k.pemasukan) || 0), 0);
+      const totalKeluar = exportKas.reduce((s, k) => s + (Number(k.pengeluaran) || 0), 0);
+      const saldoAkhirKas = saldoSebelumnya + totalMasuk - totalKeluar;
+
+      let runningSaldo = saldoSebelumnya;
       const headers = [
         'No',
         'Tanggal',
@@ -323,20 +379,38 @@ export const KeuanganView: React.FC<Props> = ({
         'Pengeluaran (Rp)',
         'Saldo (Rp)',
       ];
-      const rows = exportKas.map((k, idx) => {
-        runningSaldo += (k.pemasukan || 0) - (k.pengeluaran || 0);
-        return [
-          idx + 1,
-          k.tanggal,
-          k.noBukti,
-          k.kategori,
-          k.uraian,
-          k.jenisKas,
-          k.pemasukan > 0 ? formatRupiah(k.pemasukan, false) : '-',
-          k.pengeluaran > 0 ? formatRupiah(k.pengeluaran, false) : '-',
-          formatRupiah(runningSaldo, false),
-        ];
-      });
+      const openingRow: (string | number)[][] = isPartialOrCarryOver
+        ? [
+            [
+              '-',
+              '-',
+              '-',
+              'Saldo Awal',
+              `Saldo Akhir Bulan Sebelumnya (${prevMonthLabel})`,
+              '-',
+              '-',
+              '-',
+              formatRupiah(saldoSebelumnya, false),
+            ],
+          ]
+        : [];
+      const rows: (string | number)[][] = [
+        ...openingRow,
+        ...exportKas.map((k, idx) => {
+          runningSaldo += (Number(k.pemasukan) || 0) - (Number(k.pengeluaran) || 0);
+          return [
+            idx + 1,
+            k.tanggal,
+            k.noBukti,
+            k.kategori,
+            k.uraian,
+            k.jenisKas,
+            Number(k.pemasukan) > 0 ? formatRupiah(Number(k.pemasukan), false) : '-',
+            Number(k.pengeluaran) > 0 ? formatRupiah(Number(k.pengeluaran), false) : '-',
+            formatRupiah(runningSaldo, false),
+          ];
+        }),
+      ];
       const footRows = [
         [
           '',
@@ -357,24 +431,38 @@ export const KeuanganView: React.FC<Props> = ({
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${periodLabel}`,
         opsName: activeOPS.nama,
         orientation: 'landscape',
-        summaryItems: [
-          { label: 'Total Transaksi', value: `${exportKas.length} Transaksi` },
-          { label: 'Total Pemasukan', value: formatRupiah(totalMasuk, false) },
-          { label: 'Total Pengeluaran', value: formatRupiah(totalKeluar, false) },
-          { label: 'Surplus / Saldo Bersih', value: formatRupiah(saldoAkhirKas, false) },
-        ],
+        summaryItems: isPartialOrCarryOver
+          ? [
+              { label: `Saldo Awal (${prevMonthLabel})`, value: formatRupiah(saldoSebelumnya, false) },
+              { label: 'Total Pemasukan', value: formatRupiah(totalMasuk, false) },
+              { label: 'Total Pengeluaran', value: formatRupiah(totalKeluar, false) },
+              { label: 'Saldo Akhir Periode', value: formatRupiah(saldoAkhirKas, false) },
+            ]
+          : [
+              { label: 'Total Transaksi', value: `${exportKas.length} Transaksi` },
+              { label: 'Total Pemasukan', value: formatRupiah(totalMasuk, false) },
+              { label: 'Total Pengeluaran', value: formatRupiah(totalKeluar, false) },
+              { label: 'Surplus / Saldo Bersih', value: formatRupiah(saldoAkhirKas, false) },
+            ],
         headers,
         rows,
         footRows,
       });
     } else if (activeSubTab === 'laporanBulanan') {
-      let runningYearSaldo = 0;
+      let runningYearSaldo = scopedKasWithSaldo
+        .filter(k => {
+          const parsed = parseYearMonthFromDate(k.tanggal);
+          return !parsed || parsed.year < period.year;
+        })
+        .reduce((s, k) => s + (Number(k.pemasukan) || 0) - (Number(k.pengeluaran) || 0), 0);
       const allMonthsForYear = Array.from({ length: 12 }, (_, idx) => {
         const mNum = idx + 1;
-        const mStr = String(mNum).padStart(2, '0');
-        const items = kasList.filter(k => k.tanggal.startsWith(`${period.year}-${mStr}`));
-        const pemasukan = items.reduce((s, it) => s + (it.pemasukan || 0), 0);
-        const pengeluaran = items.reduce((s, it) => s + (it.pengeluaran || 0), 0);
+        const items = scopedKasWithSaldo.filter(k => {
+          const parsed = parseYearMonthFromDate(k.tanggal);
+          return parsed !== null && parsed.year === period.year && parsed.month === mNum;
+        });
+        const pemasukan = items.reduce((s, it) => s + (Number(it.pemasukan) || 0), 0);
+        const pengeluaran = items.reduce((s, it) => s + (Number(it.pengeluaran) || 0), 0);
         runningYearSaldo += pemasukan - pengeluaran;
         return {
           monthNum: mNum,
@@ -391,7 +479,8 @@ export const KeuanganView: React.FC<Props> = ({
       );
       const totalPeriodMasuk = rangeRows.reduce((s, r) => s + r.pemasukan, 0);
       const totalPeriodKeluar = rangeRows.reduce((s, r) => s + r.pengeluaran, 0);
-      const saldoAkhirPeriod = rangeRows[rangeRows.length - 1]?.saldoAkhir || 0;
+      const saldoAkhirPeriod =
+        rangeRows.length > 0 ? rangeRows[rangeRows.length - 1].saldoAkhir : saldoSebelumnya;
 
       const headers = [
         'No',
@@ -402,15 +491,31 @@ export const KeuanganView: React.FC<Props> = ({
         'Selisih Bulanan (Rp)',
         'Saldo Akumulasi (Rp)',
       ];
-      const rows = rangeRows.map((r, idx) => [
-        idx + 1,
-        `${r.monthName} ${period.year}`,
-        `${r.transaksiCount} Trx`,
-        formatRupiah(r.pemasukan, false),
-        formatRupiah(r.pengeluaran, false),
-        formatRupiah(r.netBulanIni, false),
-        formatRupiah(r.saldoAkhir, false),
-      ]);
+      const openingBulananRow: (string | number)[][] = isPartialOrCarryOver
+        ? [
+            [
+              '-',
+              `Saldo Akhir Bulan Sebelumnya (${prevMonthLabel})`,
+              '-',
+              '-',
+              '-',
+              '-',
+              formatRupiah(saldoSebelumnya, false),
+            ],
+          ]
+        : [];
+      const rows: (string | number)[][] = [
+        ...openingBulananRow,
+        ...rangeRows.map((r, idx) => [
+          idx + 1,
+          `${r.monthName} ${period.year}`,
+          `${r.transaksiCount} Trx`,
+          formatRupiah(r.pemasukan, false),
+          formatRupiah(r.pengeluaran, false),
+          formatRupiah(r.netBulanIni, false),
+          formatRupiah(r.saldoAkhir, false),
+        ]),
+      ];
       const footRows = [
         [
           '',
@@ -429,11 +534,18 @@ export const KeuanganView: React.FC<Props> = ({
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${periodLabel}`,
         opsName: activeOPS.nama,
         orientation: 'landscape',
-        summaryItems: [
-          { label: 'Total Pemasukan Periode', value: formatRupiah(totalPeriodMasuk, false) },
-          { label: 'Total Pengeluaran Periode', value: formatRupiah(totalPeriodKeluar, false) },
-          { label: 'Saldo Akumulasi Akhir', value: formatRupiah(saldoAkhirPeriod, false) },
-        ],
+        summaryItems: isPartialOrCarryOver
+          ? [
+              { label: `Saldo Awal (${prevMonthLabel})`, value: formatRupiah(saldoSebelumnya, false) },
+              { label: 'Total Pemasukan Periode', value: formatRupiah(totalPeriodMasuk, false) },
+              { label: 'Total Pengeluaran Periode', value: formatRupiah(totalPeriodKeluar, false) },
+              { label: 'Saldo Akumulasi Akhir', value: formatRupiah(saldoAkhirPeriod, false) },
+            ]
+          : [
+              { label: 'Total Pemasukan Periode', value: formatRupiah(totalPeriodMasuk, false) },
+              { label: 'Total Pengeluaran Periode', value: formatRupiah(totalPeriodKeluar, false) },
+              { label: 'Saldo Akumulasi Akhir', value: formatRupiah(saldoAkhirPeriod, false) },
+            ],
         headers,
         rows,
         footRows,

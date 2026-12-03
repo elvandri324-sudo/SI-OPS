@@ -786,7 +786,7 @@ export const ModalImportExcel: React.FC<Props> = ({
         const unit = unitRaw ? String(unitRaw).trim() : (isTargetOuw ? 'Unit 1' : undefined);
 
         const rawTglMulai = extractCol(rowNorm, ['tanggalmulai', 'tglmulai', 'mulai', 'tanggal', 'tgl']);
-        const tglMulai = parseExcelDate(rawTglMulai, '2026-01-01');
+        const tglMulai = parseExcelDate(rawTglMulai, isTargetMahu ? '2026-04-01' : '2026-01-01');
 
         const tarif = parseExcelMoney(extractCol(rowNorm, ['tarifperbulan', 'tarif', 'iuran', 'biaya', 'nominal'])) || 20000;
         const catatan = String(extractCol(rowNorm, ['catatan', 'keterangan']) || '');

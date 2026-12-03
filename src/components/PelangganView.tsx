@@ -10,6 +10,7 @@ import {
   hitungBulanTargetPelangganSetahun,
   getTarifPelangganBulan,
   hitungTargetTagihanPelangganSetahun,
+  syncMahuOpsIdsFromList,
 } from '../utils/format';
 import { downloadPDF } from '../utils/pdfExport';
 import {
@@ -157,6 +158,12 @@ export const PelangganView: React.FC<Props> = ({
     activeOPS.id === 'ops-ouw' ||
     (activeOPS.nama || '').toLowerCase().includes('ouw') ||
     (activeOPS.kode || '').toUpperCase().includes('OUW');
+
+  // Pastikan registry ID OPS Negeri Mahu selalu terisi sebelum perhitungan target bulan iuran
+  syncMahuOpsIdsFromList(opsList);
+  if (activeOPS && activeOPS.id !== 'all') {
+    syncMahuOpsIdsFromList([activeOPS]);
+  }
 
   const isMahuActive =
     activeOPS.id === 'ops-mahu' ||
@@ -469,27 +476,22 @@ export const PelangganView: React.FC<Props> = ({
         rows,
       });
     } else {
-      // Export Matriks Pembayaran Iuran sesuai rentang bulan mulai - sampai bulan
+      // Export Matriks Pembayaran Iuran sesuai rentang bulan mulai - sampai bulan (Portrait, 7 kolom ringkas)
       const yearToUse = period.year;
       const monthNumbers = Array.from(
         { length: period.endMonth - period.startMonth + 1 },
         (_, i) => period.startMonth + i
       );
-      const selectedMonthHeaders = monthNumbers.map(mNum => MONTH_SHORT_ID[mNum - 1]);
       const isFullYearRange = period.startMonth === 1 && period.endMonth === 12;
 
       const headers = [
         'No',
         'Nama Pelanggan',
         'Status',
-        ...(hasSektor ? ['Sektor'] : []),
-        ...(hasUnit ? ['Unit'] : []),
-        ...(hasRhun && !isOuwActive ? ['Zona'] : []),
-        ...(!isOuwActive ? ['RT'] : []),
-        'Tarif/Bln',
-        ...selectedMonthHeaders,
-        'Total Terbayar',
-        isFullYearRange ? 'Target Setahun' : 'Target Periode',
+        'Sektor',
+        'RT',
+        'Tarif',
+        'Total Bayar',
       ];
 
       const monthlyTotals = monthNumbers.map(mNum =>
@@ -506,143 +508,47 @@ export const PelangganView: React.FC<Props> = ({
         }, 0)
       );
 
-      const monthlyPcts = monthNumbers.map((_, idx) => {
-        const tgt = monthlyTargets[idx];
-        const tot = monthlyTotals[idx];
-        return tgt > 0 ? (tot / tgt) * 100 : 0;
-      });
-
       const grandTotalRealisasi = monthlyTotals.reduce((s, a) => s + a, 0);
       const grandTotalTarget = monthlyTargets.reduce((s, a) => s + a, 0);
       const grandTotalPct = grandTotalTarget > 0 ? (grandTotalRealisasi / grandTotalTarget) * 100 : 0;
 
       const rows = filteredPelanggan.map((p, idx) => {
-        const monthAmounts = monthNumbers.map(mNum => {
-          const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
-          return byr && byr.jumlah > 0 ? formatNumberID(byr.jumlah, 0) : '-';
-        });
         const rowPaid = monthNumbers.reduce((s, mNum) => {
           const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
           return s + (byr?.jumlah || 0);
-        }, 0);
-        const rowTarget = monthNumbers.reduce((s, mNum) => {
-          if (!isPelangganTargetDiBulan(p, yearToUse, mNum)) return s;
-          return s + getTarifPelangganBulan(p, yearToUse, mNum);
         }, 0);
 
         return [
           idx + 1,
           p.nama,
           p.status,
-          ...(hasSektor ? [p.sektor || '-'] : []),
-          ...(hasUnit ? [p.unit || '-'] : []),
-          ...(hasRhun && !isOuwActive ? [p.zona || '-'] : []),
-          ...(!isOuwActive ? [p.rt] : []),
-          formatNumberID(p.tarifPerBulan, 0),
-          ...monthAmounts,
+          p.sektor || p.unit || p.zona || '-',
+          p.rt || '-',
+          formatRupiah(p.tarifPerBulan, false),
           formatRupiah(rowPaid, false),
-          p.status === 'Aktif' ? formatRupiah(rowTarget, false) : 'Rp 0 (Non-Aktif)',
         ];
       });
 
-      const prefixColsCount =
-        4 +
-        (hasSektor ? 1 : 0) +
-        (hasUnit ? 1 : 0) +
-        (hasRhun && !isOuwActive ? 1 : 0) +
-        (!isOuwActive ? 1 : 0);
-
-      const makeFootRow = (label: string, monthCells: string[], totalPaidCell: string, targetCell: string) => {
-        const prefix = Array(prefixColsCount).fill('');
-        prefix[prefixColsCount - 1] = label;
-        return [...prefix, ...monthCells, totalPaidCell, targetCell];
-      };
-
-      // Perhitungan rincian KK untuk PDF sesuai periode bulan
-      const pdfMonthlyLunas = monthNumbers.map(mNum =>
-        filteredPelanggan.filter(p => {
-          const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
-          const amount = byr?.jumlah || 0;
-          const tarif = getTarifPelangganBulan(p, yearToUse, mNum);
-          return amount >= tarif && amount > 0;
-        }).length
-      );
-
-      const pdfMonthlyKurang = monthNumbers.map(mNum =>
-        filteredPelanggan.filter(p => {
-          const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
-          const amount = byr?.jumlah || 0;
-          const tarif = getTarifPelangganBulan(p, yearToUse, mNum);
-          return amount > 0 && amount < tarif;
-        }).length
-      );
-
-      const pdfMonthlyBelumBayar = monthNumbers.map(mNum =>
-        filteredPelanggan.filter(p => {
-          if (!isPelangganTargetDiBulan(p, yearToUse, mNum)) return false;
-          const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
-          return (byr?.jumlah || 0) === 0;
-        }).length
-      );
-
-      const pdfMonthlyPayers = monthNumbers.map(mNum =>
-        filteredPelanggan.filter(p => {
-          const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
-          return (byr?.jumlah || 0) > 0;
-        }).length
-      );
-
-      const footRows = [
-        makeFootRow(
-          'TOTAL REALISASI (RP)',
-          monthlyTotals.map(t => (t > 0 ? formatNumberID(t, 0) : '-')),
-          formatRupiah(grandTotalRealisasi, false),
-          formatRupiah(grandTotalTarget, false)
-        ),
-        makeFootRow(
-          'KK BAYAR LUNAS (KK)',
-          pdfMonthlyLunas.map(c => (c > 0 ? `${c} KK` : '-')),
-          '-',
-          'Lunas Penuh'
-        ),
-        makeFootRow(
-          'KK BAYAR KURANG (KK)',
-          pdfMonthlyKurang.map(c => (c > 0 ? `${c} KK` : '-')),
-          '-',
-          'Kurang Tarif'
-        ),
-        makeFootRow(
-          'KK BELUM BAYAR (KK)',
-          pdfMonthlyBelumBayar.map(c => (c > 0 ? `${c} KK` : '-')),
-          '-',
-          'Nunggak'
-        ),
-        makeFootRow(
-          'TOTAL WARGA SETOR (KK)',
-          pdfMonthlyPayers.map(c => (c > 0 ? `${c} KK` : '-')),
-          '-',
-          'Ada Setoran'
-        ),
-        makeFootRow(
-          'TARGET TAGIHAN (RP)',
-          monthlyTargets.map(t => (t > 0 ? formatNumberID(t, 0) : '-')),
-          '-',
-          formatRupiah(grandTotalTarget, false)
-        ),
-        makeFootRow(
-          '% CAPAIAN',
-          monthlyPcts.map(pct => (pct > 0 ? `${formatNumberID(pct, 0)}%` : '-')),
-          `${formatNumberID(grandTotalPct, 1)}%`,
-          isFullYearRange ? 'Capaian Thn' : 'Capaian Periode'
-        ),
+      const footRows: (string | number)[][] = [
+        ['', 'TOTAL REALISASI', '', '', '', '', formatRupiah(grandTotalRealisasi, false)],
+        [
+          '',
+          isFullYearRange ? 'TARGET TAGIHAN SETAHUN' : 'TARGET TAGIHAN PERIODE',
+          '',
+          '',
+          '',
+          '',
+          formatRupiah(grandTotalTarget, false),
+        ],
+        ['', '% CAPAIAN REALISASI', '', '', '', '', `${formatNumberID(grandTotalPct, 1)}%`],
       ];
 
       downloadPDF({
         filename: `Matriks_Pembayaran_Iuran_${activeOPS.kode}_${period.fileSuffix}.pdf`,
-        title: `MATRIKS PEMBAYARAN IURAN WARGA (${period.periodLabel.toUpperCase()})`,
+        title: `LAPORAN PEMBAYARAN IURAN WARGA (${period.periodLabel.toUpperCase()})`,
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${period.periodLabel} | Target Tagihan Pelanggan Aktif Sejak Mulai Layanan`,
         opsName: activeOPS.nama,
-        orientation: 'landscape',
+        orientation: 'portrait',
         summaryItems: [
           { label: `Total Realisasi (${period.periodLabel})`, value: formatRupiah(grandTotalRealisasi, false) },
           { label: isFullYearRange ? 'Target Tagihan Setahun' : 'Target Tagihan Periode', value: formatRupiah(grandTotalTarget, false) },
