@@ -258,11 +258,11 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
       setKarungAnorganikOuw(0);
       setBeratAnorganikTimbangKg(0);
       // Karung Defaults
-      setKarungCampur(10);
+      setKarungCampur(0);
       setBeratRataKarungCampur(targetOpsObj.beratRataKarungCampurDefault || 20);
-      setKarungOrganik(12);
+      setKarungOrganik(0);
       setBeratRataKarungOrganik(getDefaultOrgKarungKg(targetOpsObj));
-      setKarungAnorganik(8);
+      setKarungAnorganik(0);
       setBeratRataKarungAnorganik(getDefaultAnorgKarungKg(targetOpsObj));
 
       // Clean-up defaults
