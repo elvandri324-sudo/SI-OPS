@@ -139,6 +139,12 @@ class LocalDB {
                 o.id === 'ops-ouw' ||
                 (o.kode || '').toUpperCase().includes('OUW') ||
                 (o.nama || '').toLowerCase().includes('ouw');
+              const isRhun =
+                o.id === 'ops-pulau-rhun' ||
+                (o.id || '').toLowerCase().includes('rhun') ||
+                (o.kode || '').toUpperCase().includes('PR') ||
+                (o.nama || '').toLowerCase().includes('rhun') ||
+                (o.wilayah || '').toLowerCase().includes('rhun');
               const dens = getDefaultDensitasOPS(o);
               return {
                 ...o,
@@ -150,6 +156,9 @@ class LocalDB {
                 densitasAnorganikDefault: dens.anorganik,
                 ...(isOuw && (!o.beratRataKarungAnorganikDefault || o.beratRataKarungAnorganikDefault === 12)
                   ? { beratRataKarungAnorganikDefault: 3.4 }
+                  : {}),
+                ...(isRhun && (!o.beratRataKarungOrganikDefault || o.beratRataKarungOrganikDefault === 25 || o.beratRataKarungOrganikDefault === 12)
+                  ? { beratRataKarungOrganikDefault: 15 }
                   : {}),
               };
             });
@@ -1162,7 +1171,10 @@ class LocalDB {
       const beratCmp = Number((kCmp * rCmp).toFixed(1));
 
       const kOrg = Math.max(0, Number(item.karungOrganik) || 0);
-      const rOrg = Math.max(0.1, Number(item.beratRataKarungOrganik) || 25);
+      const isRhunItem =
+        item.opsId === 'ops-pulau-rhun' ||
+        String(item.opsId || '').toLowerCase().includes('rhun');
+      const rOrg = Math.max(0.1, Number(item.beratRataKarungOrganik) || (isRhunItem ? 15 : 25));
       const beratOrg = Number((kOrg * rOrg).toFixed(1));
 
       const kAnorg = Math.max(0, Number(item.karungAnorganik) || 0);
@@ -1520,6 +1532,12 @@ class LocalDB {
               o.id === 'ops-ouw' ||
               safeKode.toUpperCase().includes('OUW') ||
               safeNama.toLowerCase().includes('ouw');
+            const isRhun =
+              o.id === 'ops-pulau-rhun' ||
+              String(o.id || '').toLowerCase().includes('rhun') ||
+              safeKode.toUpperCase().includes('PR') ||
+              safeNama.toLowerCase().includes('rhun') ||
+              String(o.wilayah || '').toLowerCase().includes('rhun');
             const dens = getDefaultDensitasOPS(o);
             return {
               ...o,
@@ -1534,6 +1552,9 @@ class LocalDB {
               densitasAnorganikDefault: dens.anorganik,
               ...(isOuw && (!o.beratRataKarungAnorganikDefault || o.beratRataKarungAnorganikDefault === 12)
                 ? { beratRataKarungAnorganikDefault: 3.4 }
+                : {}),
+              ...(isRhun && (!o.beratRataKarungOrganikDefault || o.beratRataKarungOrganikDefault === 25 || o.beratRataKarungOrganikDefault === 12)
+                ? { beratRataKarungOrganikDefault: 15 }
                 : {}),
             };
           });

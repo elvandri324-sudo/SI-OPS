@@ -239,7 +239,7 @@ export const PengangkutanView: React.FC<Props> = ({
         it.beratRataKarungCampur || 20,
         Number((it.beratCampurKg || 0).toFixed(1)),
         it.karungOrganik || 0,
-        it.beratRataKarungOrganik || 25,
+        it.beratRataKarungOrganik || (isRhun ? 15 : 25),
         Number((it.beratOrganikKg || 0).toFixed(1)),
         it.karungAnorganik || 0,
         it.beratRataKarungAnorganik || 12,
@@ -869,7 +869,7 @@ export const PengangkutanView: React.FC<Props> = ({
                     const bCmp = item.beratCampurKg !== undefined ? item.beratCampurKg : kCmp * rCmp;
 
                     const kOrg = item.karungOrganik || 0;
-                    const rOrg = item.beratRataKarungOrganik || 25;
+                    const rOrg = item.beratRataKarungOrganik || (isRhun || String(item.opsId || '').toLowerCase().includes('rhun') ? 15 : 25);
                     const bOrg = item.karungOrganik !== undefined ? (item.karungOrganik * rOrg) : (item.beratOrganikKg || 0);
 
                     const kAnorg = item.karungAnorganik || 0;

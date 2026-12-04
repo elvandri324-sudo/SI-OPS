@@ -66,7 +66,7 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
 
   const [karungOrganik, setKarungOrganik] = useState<number>(0);
   const [beratRataKarungOrganik, setBeratRataKarungOrganik] = useState<number>(
-    activeOPS.beratRataKarungOrganikDefault || 25
+    activeOPS.beratRataKarungOrganikDefault || 15
   );
 
   const [karungAnorganik, setKarungAnorganik] = useState<number>(0);
@@ -114,6 +114,24 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
           (ops.wilayah || '').toLowerCase().includes('mahu') ||
           (ops.kode || '').toUpperCase().includes('MH'))
     );
+
+  const isRhunOps = (ops?: OPSProfile) =>
+    Boolean(
+      ops &&
+        (ops.id === 'ops-pulau-rhun' ||
+          (ops.id || '').toLowerCase().includes('rhun') ||
+          (ops.nama || '').toLowerCase().includes('rhun') ||
+          (ops.kode || '').toUpperCase().includes('PR') ||
+          (ops.wilayah || '').toLowerCase().includes('rhun'))
+    );
+
+  const getDefaultOrgKarungKg = (ops?: OPSProfile) => {
+    if (isRhunOps(ops)) {
+      const val = ops?.beratRataKarungOrganikDefault;
+      return !val || val === 25 || val === 12 ? 15 : val;
+    }
+    return ops?.beratRataKarungOrganikDefault || 25;
+  };
 
   const getDefaultAnorgKarungKg = (ops?: OPSProfile) => {
     if (isOuwOps(ops)) {
@@ -177,7 +195,9 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
         setKarungCampur(editingItem.karungCampur || 0);
         setBeratRataKarungCampur(editingItem.beratRataKarungCampur || activeOPS.beratRataKarungCampurDefault || 20);
         setKarungOrganik(editingItem.karungOrganik || 0);
-        setBeratRataKarungOrganik(editingItem.beratRataKarungOrganik || activeOPS.beratRataKarungOrganikDefault || 25);
+        setBeratRataKarungOrganik(
+          editingItem.beratRataKarungOrganik || getDefaultOrgKarungKg(itemOps)
+        );
         setKarungAnorganik(editingItem.karungAnorganik || 0);
         setBeratRataKarungAnorganik(
           editingItem.beratRataKarungAnorganik || getDefaultAnorgKarungKg(itemOps)
@@ -241,7 +261,7 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
       setKarungCampur(10);
       setBeratRataKarungCampur(targetOpsObj.beratRataKarungCampurDefault || 20);
       setKarungOrganik(12);
-      setBeratRataKarungOrganik(targetOpsObj.beratRataKarungOrganikDefault || 25);
+      setBeratRataKarungOrganik(getDefaultOrgKarungKg(targetOpsObj));
       setKarungAnorganik(8);
       setBeratRataKarungAnorganik(getDefaultAnorgKarungKg(targetOpsObj));
 
@@ -377,7 +397,7 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
         beratRataKarungCampur: Number(beratRataKarungCampur) || 20,
         beratCampurKg: Number(beratCampurHasil.toFixed(1)),
         karungOrganik: Number(karungOrganik) || 0,
-        beratRataKarungOrganik: Number(beratRataKarungOrganik) || 25,
+        beratRataKarungOrganik: Number(beratRataKarungOrganik) || getDefaultOrgKarungKg(currentSelectedOps),
         karungAnorganik: Number(karungAnorganik) || 0,
         beratRataKarungAnorganik: Number(beratRataKarungAnorganik) || getDefaultAnorgKarungKg(currentSelectedOps),
         totalKarung: totalKarungHitung,
@@ -530,7 +550,7 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                         setDensitasOrganik(nextDens.organik);
                         setDensitasAnorganik(nextDens.anorganik);
                         setBeratRataKarungCampur(nextOps.beratRataKarungCampurDefault || 20);
-                        setBeratRataKarungOrganik(nextOps.beratRataKarungOrganikDefault || 25);
+                        setBeratRataKarungOrganik(getDefaultOrgKarungKg(nextOps));
                         setBeratRataKarungAnorganik(getDefaultAnorgKarungKg(nextOps));
                       }
                     }

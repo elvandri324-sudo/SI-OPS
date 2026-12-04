@@ -85,7 +85,7 @@ export const INITIAL_OPS_LIST: OPSProfile[] = [
     densitasAnorganikDefault: 127,
     metodeUkurDefault: 'karung',
     beratRataKarungCampurDefault: 20,
-    beratRataKarungOrganikDefault: 25,
+    beratRataKarungOrganikDefault: 15,
     beratRataKarungAnorganikDefault: 12,
     tarifDefault: 20000,
   },

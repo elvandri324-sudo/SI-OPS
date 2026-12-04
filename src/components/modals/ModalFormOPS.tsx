@@ -63,7 +63,17 @@ export const ModalFormOPS: React.FC<Props> = ({
       setDensitasOrganikDefault(editingOPS.densitasOrganikDefault || 320);
       setDensitasAnorganikDefault(editingOPS.densitasAnorganikDefault || 127);
       setBeratRataKarungCampurDefault(editingOPS.beratRataKarungCampurDefault || 20);
-      setBeratRataKarungOrganikDefault(editingOPS.beratRataKarungOrganikDefault || 25);
+      const isRhunEditing =
+        editingOPS.id === 'ops-pulau-rhun' ||
+        (editingOPS.id || '').toLowerCase().includes('rhun') ||
+        (editingOPS.nama || '').toLowerCase().includes('rhun') ||
+        (editingOPS.kode || '').toUpperCase().includes('PR');
+      const rawOrgKarung = editingOPS.beratRataKarungOrganikDefault;
+      setBeratRataKarungOrganikDefault(
+        isRhunEditing
+          ? (!rawOrgKarung || rawOrgKarung === 25 || rawOrgKarung === 12 ? 15 : rawOrgKarung)
+          : (rawOrgKarung || 25)
+      );
       setBeratRataKarungAnorganikDefault(editingOPS.beratRataKarungAnorganikDefault || 12);
       setTarifDefault(editingOPS.tarifDefault || 20000);
     } else {
