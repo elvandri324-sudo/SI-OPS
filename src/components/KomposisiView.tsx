@@ -5,8 +5,13 @@ import {
   TransaksiPengangkutan,
   KomposisiConfig,
 } from '../types/ops';
-import { formatNumberID, downloadCSV, MONTH_SHORT_ID } from '../utils/format';
+import { formatNumberID, downloadCSV, MONTH_SHORT_ID, parseYearMonthFromDate } from '../utils/format';
 import { downloadPDF } from '../utils/pdfExport';
+import {
+  ModalExportPDFPeriode,
+  ExportPDFPeriod,
+  isDateInExportPeriod,
+} from './modals/ModalExportPDFPeriode';
 import {
   PieChart as PieChartIcon,
   Download,
@@ -65,6 +70,7 @@ export const KomposisiView: React.FC<Props> = ({
   const [trendMode, setTrendMode] = useState<'tong' | 'fraksi' | 'plastik'>('tong');
   const [showConfigModal, setShowConfigModal] = useState<boolean>(false);
   const [configForm, setConfigForm] = useState<KomposisiConfig>(komposisiConfig);
+  const [isExportPDFModalOpen, setIsExportPDFModalOpen] = useState<boolean>(false);
 
   // References for copying charts
   const chartDonutRef = useRef<HTMLDivElement>(null);
@@ -73,86 +79,111 @@ export const KomposisiView: React.FC<Props> = ({
 
   const activePelangganCount = pelangganList.filter(p => p.status === 'Aktif').length;
 
-  // Monthly aggregations for 12 months (Jan - Dec)
-  const monthlyRows = Array.from({ length: 12 }, (_, idx) => {
-    const mNum = idx + 1;
-    const mStr = String(mNum).padStart(2, '0');
-    const label = `${selectedYear}-${MONTH_SHORT_ID[idx]}`;
+  // Helper: monthly aggregations (Jan - Dec) for any target year
+  const buildMonthlyRowsForYear = (targetYear: number) => {
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1;
 
-    // Filter collection logs in this month
-    const hauls = (pengangkutanList || []).filter(p => String(p?.tanggal || '').startsWith(`${selectedYear}-${mStr}`));
+    return Array.from({ length: 12 }, (_, idx) => {
+      const mNum = idx + 1;
+      const mStr = String(mNum).padStart(2, '0');
+      const label = `${targetYear}-${MONTH_SHORT_ID[idx]}`;
 
-    const totalHijauKg = hauls.reduce((s, it) => s + (Number(it.beratOrganikKg) || 0), 0);
-    const totalKuningKg = hauls.reduce((s, it) => s + (Number(it.beratAnorganikKg) || 0), 0);
-    const totalSampah = totalHijauKg + totalKuningKg;
+      // Filter collection logs in this month
+      const hauls = (pengangkutanList || []).filter(p => {
+        const parsed = parseYearMonthFromDate(p?.tanggal);
+        if (parsed) return parsed.year === targetYear && parsed.month === mNum;
+        return String(p?.tanggal || '').startsWith(`${targetYear}-${mStr}`);
+      });
 
-    const totalServed = hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0);
+      const totalHijauKg = hauls.reduce((s, it) => s + (Number(it.beratOrganikKg) || 0), 0);
+      const totalKuningKg = hauls.reduce((s, it) => s + (Number(it.beratAnorganikKg) || 0), 0);
+      const totalSampah = totalHijauKg + totalKuningKg;
 
-    const isRhun =
-      String(activeOPS.nama || '').toLowerCase().includes('rhun') ||
-      String(activeOPS.kode || '').toUpperCase().includes('PR') ||
-      String(activeOPS.wilayah || '').toLowerCase().includes('rhun') ||
-      activeOPS.metodeUkurDefault === 'karung';
+      const totalServed = hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0);
 
-    const z1Hauls = hauls.filter(it => it.zona === 'Zona 1');
-    const z2Hauls = hauls.filter(it => it.zona === 'Zona 2');
-    const z3Hauls = hauls.filter(it => it.zona === 'Zona 3');
-    const hasZonedHauls = z1Hauls.length > 0 || z2Hauls.length > 0 || z3Hauls.length > 0;
+      const isRhun =
+        String(activeOPS.nama || '').toLowerCase().includes('rhun') ||
+        String(activeOPS.kode || '').toUpperCase().includes('PR') ||
+        String(activeOPS.wilayah || '').toLowerCase().includes('rhun') ||
+        activeOPS.metodeUkurDefault === 'karung';
 
-    let avgServed = hauls.length > 0 ? Math.round(totalServed / hauls.length) : 0;
-    if (isRhun && hasZonedHauls) {
-      const avgZ1 = z1Hauls.length > 0 ? z1Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z1Hauls.length : 0;
-      const avgZ2 = z2Hauls.length > 0 ? z2Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z2Hauls.length : 0;
-      const avgZ3 = z3Hauls.length > 0 ? z3Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z3Hauls.length : 0;
-      avgServed = Math.round(avgZ1 + avgZ2 + avgZ3);
-    }
+      const z1Hauls = hauls.filter(it => it.zona === 'Zona 1');
+      const z2Hauls = hauls.filter(it => it.zona === 'Zona 2');
+      const z3Hauls = hauls.filter(it => it.zona === 'Zona 3');
+      const hasZonedHauls = z1Hauls.length > 0 || z2Hauls.length > 0 || z3Hauls.length > 0;
 
-    // Fractions of total waste
-    const organikKg = (totalSampah * komposisiConfig.organikPct) / 100;
-    const plastikKg = (totalSampah * komposisiConfig.plastikPct) / 100;
-    const kertasKg = (totalSampah * komposisiConfig.kertasPct) / 100;
-    const kacaKg = (totalSampah * komposisiConfig.kacaPct) / 100;
-    const logamKg = (totalSampah * komposisiConfig.logamPct) / 100;
-    const popokKg = (totalSampah * komposisiConfig.popokPembalutPct) / 100;
-    const lainKg = (totalSampah * komposisiConfig.lainnyaPct) / 100;
+      let avgServed = hauls.length > 0 ? Math.round(totalServed / hauls.length) : 0;
+      if (isRhun && hasZonedHauls) {
+        const avgZ1 = z1Hauls.length > 0 ? z1Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z1Hauls.length : 0;
+        const avgZ2 = z2Hauls.length > 0 ? z2Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z2Hauls.length : 0;
+        const avgZ3 = z3Hauls.length > 0 ? z3Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z3Hauls.length : 0;
+        avgServed = Math.round(avgZ1 + avgZ2 + avgZ3);
+      }
 
-    // Plastic sub-fractions
-    const petKg = (plastikKg * komposisiConfig.petPct) / 100;
-    const hdpeKg = (plastikKg * komposisiConfig.hdpePct) / 100;
-    const pvcKg = (plastikKg * komposisiConfig.pvcPct) / 100;
-    const ldpeKg = (plastikKg * komposisiConfig.ldpePct) / 100;
-    const ppKg = (plastikKg * komposisiConfig.ppPct) / 100;
-    const psKg = (plastikKg * komposisiConfig.psPct) / 100;
-    const plastikLainKg = (plastikKg * komposisiConfig.plastikLainPct) / 100;
+      // Fractions of total waste
+      const organikKg = (totalSampah * komposisiConfig.organikPct) / 100;
+      const plastikKg = (totalSampah * komposisiConfig.plastikPct) / 100;
+      const kertasKg = (totalSampah * komposisiConfig.kertasPct) / 100;
+      const kacaKg = (totalSampah * komposisiConfig.kacaPct) / 100;
+      const logamKg = (totalSampah * komposisiConfig.logamPct) / 100;
+      const popokKg = (totalSampah * komposisiConfig.popokPembalutPct) / 100;
+      const lainKg = (totalSampah * komposisiConfig.lainnyaPct) / 100;
 
-    return {
-      monthLabel: label,
-      monthNum: mNum,
-      bulanShort: MONTH_SHORT_ID[idx],
-      activePelanggan: hauls.length > 0 ? activePelangganCount : (mNum <= new Date().getMonth() + 1 ? activePelangganCount : 0),
-      avgServed,
-      cakupanPct: activePelangganCount > 0 ? Math.min(100, Math.round((avgServed / activePelangganCount) * 100)) : 0,
-      totalHijauKg,
-      totalKuningKg,
-      totalSampah,
-      // Composition
-      organikKg,
-      plastikKg,
-      kertasKg,
-      kacaKg,
-      logamKg,
-      popokKg,
-      lainKg,
-      // Plastic subtypes
-      petKg,
-      hdpeKg,
-      pvcKg,
-      ldpeKg,
-      ppKg,
-      psKg,
-      plastikLainKg,
-    };
-  });
+      // Plastic sub-fractions
+      const petKg = (plastikKg * komposisiConfig.petPct) / 100;
+      const hdpeKg = (plastikKg * komposisiConfig.hdpePct) / 100;
+      const pvcKg = (plastikKg * komposisiConfig.pvcPct) / 100;
+      const ldpeKg = (plastikKg * komposisiConfig.ldpePct) / 100;
+      const ppKg = (plastikKg * komposisiConfig.ppPct) / 100;
+      const psKg = (plastikKg * komposisiConfig.psPct) / 100;
+      const plastikLainKg = (plastikKg * komposisiConfig.plastikLainPct) / 100;
+
+      const isPastOrCurrentMonth =
+        targetYear < currentYear || (targetYear === currentYear && mNum <= currentMonth);
+
+      return {
+        monthLabel: label,
+        monthNum: mNum,
+        bulanShort: MONTH_SHORT_ID[idx],
+        activePelanggan: hauls.length > 0 ? activePelangganCount : (isPastOrCurrentMonth ? activePelangganCount : 0),
+        avgServed,
+        cakupanPct: activePelangganCount > 0 ? Math.min(100, Math.round((avgServed / activePelangganCount) * 100)) : 0,
+        totalHijauKg,
+        totalKuningKg,
+        totalSampah,
+        // Composition
+        organikKg,
+        plastikKg,
+        kertasKg,
+        kacaKg,
+        logamKg,
+        popokKg,
+        lainKg,
+        // Plastic subtypes
+        petKg,
+        hdpeKg,
+        pvcKg,
+        ldpeKg,
+        ppKg,
+        psKg,
+        plastikLainKg,
+      };
+    });
+  };
+
+  // Monthly aggregations for 12 months (Jan - Dec) of selectedYear
+  const monthlyRows = buildMonthlyRowsForYear(selectedYear);
+
+  const availableYears = Array.from(
+    new Set([
+      selectedYear,
+      ...(pengangkutanList || [])
+        .map(p => parseYearMonthFromDate(p?.tanggal)?.year)
+        .filter((y): y is number => typeof y === 'number' && y > 2000),
+    ])
+  ).sort((a, b) => b - a);
 
   // Totals for all 12 months
   const totalAllHijau = monthlyRows.reduce((s, r) => s + r.totalHijauKg, 0);
@@ -260,6 +291,34 @@ export const KomposisiView: React.FC<Props> = ({
   };
 
   const handleExportPDF = () => {
+    setIsExportPDFModalOpen(true);
+  };
+
+  const executeExportPDF = (period: ExportPDFPeriod) => {
+    const periodRows = buildMonthlyRowsForYear(period.year).filter(
+      r => r.monthNum >= period.startMonth && r.monthNum <= period.endMonth
+    );
+
+    const periodHijau = periodRows.reduce((s, r) => s + r.totalHijauKg, 0);
+    const periodKuning = periodRows.reduce((s, r) => s + r.totalKuningKg, 0);
+    const periodSampah = periodRows.reduce((s, r) => s + r.totalSampah, 0);
+
+    const periodOrganik = periodRows.reduce((s, r) => s + r.organikKg, 0);
+    const periodPlastik = periodRows.reduce((s, r) => s + r.plastikKg, 0);
+    const periodKertas = periodRows.reduce((s, r) => s + r.kertasKg, 0);
+    const periodKaca = periodRows.reduce((s, r) => s + r.kacaKg, 0);
+    const periodLogam = periodRows.reduce((s, r) => s + r.logamKg, 0);
+    const periodPopok = periodRows.reduce((s, r) => s + r.popokKg, 0);
+    const periodLain = periodRows.reduce((s, r) => s + r.lainKg, 0);
+
+    const periodPet = periodRows.reduce((s, r) => s + r.petKg, 0);
+    const periodHdpe = periodRows.reduce((s, r) => s + r.hdpeKg, 0);
+    const periodPvc = periodRows.reduce((s, r) => s + r.pvcKg, 0);
+    const periodLdpe = periodRows.reduce((s, r) => s + r.ldpeKg, 0);
+    const periodPp = periodRows.reduce((s, r) => s + r.ppKg, 0);
+    const periodPs = periodRows.reduce((s, r) => s + r.psKg, 0);
+    const periodPlastikLain = periodRows.reduce((s, r) => s + r.plastikLainKg, 0);
+
     const headers = [
       'Bulan/Tahun',
       'KK Aktif',
@@ -276,7 +335,7 @@ export const KomposisiView: React.FC<Props> = ({
       `Lainnya (${komposisiConfig.lainnyaPct}%)`,
     ];
 
-    const rows = monthlyRows.map(r => [
+    const rows = periodRows.map(r => [
       r.monthLabel,
       r.activePelanggan,
       r.avgServed,
@@ -297,16 +356,16 @@ export const KomposisiView: React.FC<Props> = ({
         'TOTAL',
         activePelangganCount,
         '-',
-        formatNumberID(totalAllHijau, 1),
-        formatNumberID(totalAllKuning, 1),
-        formatNumberID(totalAllSampah, 1),
-        formatNumberID(totalAllOrganik, 1),
-        formatNumberID(totalAllPlastik, 1),
-        formatNumberID(totalAllKertas, 1),
-        formatNumberID(totalAllKaca, 1),
-        formatNumberID(totalAllLogam, 1),
-        formatNumberID(totalAllPopok, 1),
-        formatNumberID(totalAllLain, 1),
+        formatNumberID(periodHijau, 1),
+        formatNumberID(periodKuning, 1),
+        formatNumberID(periodSampah, 1),
+        formatNumberID(periodOrganik, 1),
+        formatNumberID(periodPlastik, 1),
+        formatNumberID(periodKertas, 1),
+        formatNumberID(periodKaca, 1),
+        formatNumberID(periodLogam, 1),
+        formatNumberID(periodPopok, 1),
+        formatNumberID(periodLain, 1),
       ],
     ];
 
@@ -322,7 +381,7 @@ export const KomposisiView: React.FC<Props> = ({
       'Total Plastik (Kg)',
     ];
 
-    const plasticRows = monthlyRows.map(r => [
+    const plasticRows = periodRows.map(r => [
       r.monthLabel,
       formatNumberID(r.petKg, 1),
       formatNumberID(r.hdpeKg, 1),
@@ -337,27 +396,27 @@ export const KomposisiView: React.FC<Props> = ({
     const plasticFootRows = [
       [
         'TOTAL PLASTIK',
-        formatNumberID(totalPet, 1),
-        formatNumberID(totalHdpe, 1),
-        formatNumberID(totalPvc, 1),
-        formatNumberID(totalLdpe, 1),
-        formatNumberID(totalPp, 1),
-        formatNumberID(totalPs, 1),
-        formatNumberID(totalPlastikLain, 1),
-        formatNumberID(totalAllPlastik, 1),
+        formatNumberID(periodPet, 1),
+        formatNumberID(periodHdpe, 1),
+        formatNumberID(periodPvc, 1),
+        formatNumberID(periodLdpe, 1),
+        formatNumberID(periodPp, 1),
+        formatNumberID(periodPs, 1),
+        formatNumberID(periodPlastikLain, 1),
+        formatNumberID(periodPlastik, 1),
       ],
     ];
 
     downloadPDF({
-      filename: `Komposisi_Sampah_${activeOPS.kode}_${selectedYear}.pdf`,
-      title: `REKAPITULASI KOMPOSISI SAMPAH & KARAKTERISASI PLASTIK (${selectedYear})`,
-      subtitle: `Organisasi: ${activeOPS.nama} | Tahun: ${selectedYear}`,
+      filename: `Komposisi_Sampah_${activeOPS.kode}_${period.fileSuffix}.pdf`,
+      title: `REKAPITULASI KOMPOSISI SAMPAH & KARAKTERISASI PLASTIK (${period.periodLabel})`,
+      subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${period.periodLabel}`,
       opsName: activeOPS.nama,
       orientation: 'landscape',
       summaryItems: [
-        { label: 'Total Sampah Terangkut', value: `${formatNumberID(totalAllSampah, 1)} Kg (${formatNumberID(totalAllSampah / 1000, 2)} Ton)` },
-        { label: 'Total Organik', value: `${formatNumberID(totalAllOrganik, 1)} Kg` },
-        { label: 'Total Plastik', value: `${formatNumberID(totalAllPlastik, 1)} Kg` },
+        { label: 'Total Sampah Terangkut', value: `${formatNumberID(periodSampah, 1)} Kg (${formatNumberID(periodSampah / 1000, 2)} Ton)` },
+        { label: 'Total Organik', value: `${formatNumberID(periodOrganik, 1)} Kg` },
+        { label: 'Total Plastik', value: `${formatNumberID(periodPlastik, 1)} Kg` },
         { label: 'Pelanggan Aktif', value: `${activePelangganCount} KK` },
       ],
       headers,
@@ -365,7 +424,7 @@ export const KomposisiView: React.FC<Props> = ({
       footRows,
       extraTables: [
         {
-          title: `RINCIAN FRAKSI 7 JENIS SAMPAH PLASTIK (${selectedYear})`,
+          title: `RINCIAN FRAKSI 7 JENIS SAMPAH PLASTIK (${period.periodLabel})`,
           headers: plasticHeaders,
           rows: plasticRows,
           footRows: plasticFootRows,
@@ -1531,6 +1590,23 @@ export const KomposisiView: React.FC<Props> = ({
           </div>
         </div>
       )}
+
+      {/* Modal Pilih Periode Bulan untuk Export PDF */}
+      <ModalExportPDFPeriode
+        isOpen={isExportPDFModalOpen}
+        onClose={() => setIsExportPDFModalOpen(false)}
+        onConfirm={executeExportPDF}
+        title="Export PDF Komposisi Sampah"
+        subtitle={activeOPS.nama}
+        defaultYear={selectedYear}
+        availableYears={availableYears}
+        defaultStartMonth={1}
+        defaultEndMonth={12}
+        getPreviewCount={period => ({
+          count: (pengangkutanList || []).filter(p => isDateInExportPeriod(p?.tanggal, period)).length,
+          unitLabel: 'rit sampah',
+        })}
+      />
     </div>
   );
 };
