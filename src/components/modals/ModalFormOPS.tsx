@@ -274,11 +274,11 @@ export const ModalFormOPS: React.FC<Props> = ({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-              Nama Petugas Pengangkut (TTD Transaksi Sampah)
+              Nama Operator / Petugas Pengangkut (TTD Transaksi &amp; Komposisi Sampah)
             </label>
             <input
               type="text"
-              placeholder="Nama Petugas Pengangkut"
+              placeholder="Nama Operator / Petugas Pengangkut"
               value={petugasPengangkut}
               onChange={e => setPetugasPengangkut(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500"

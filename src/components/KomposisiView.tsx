@@ -371,6 +371,23 @@ export const KomposisiView: React.FC<Props> = ({
           footRows: plasticFootRows,
         },
       ],
+      signatures: [
+        {
+          topLabel: 'Disetujui Oleh,',
+          roleTitle: 'Ketua OPS',
+          name: activeOPS.ketua,
+        },
+        {
+          topLabel: 'Disiapkan Oleh,',
+          roleTitle: 'Operator/Pengangkut',
+          name: activeOPS.petugasPengangkut,
+        },
+        {
+          topLabel: 'Mengetahui,',
+          roleTitle: 'Kepala Pemerintah Negeri',
+          name: activeOPS.kepalaPemerintahNegeri,
+        },
+      ],
     });
   };
 
