@@ -164,7 +164,6 @@ export const GrafikCleanUpPantai: React.FC<Props> = ({
       'Plastik (kg)',
       'Residu (kg)',
       'Total Sampah (kg)',
-      'Armada',
       'Catatan',
     ];
     const rows = filteredItems.map((it, idx) => [
@@ -176,7 +175,6 @@ export const GrafikCleanUpPantai: React.FC<Props> = ({
       it.beratPlastikKg || 0,
       it.beratResiduKg || 0,
       (it.beratDaurUlangKg || 0) + (it.beratPlastikKg || 0) + (it.beratResiduKg || 0),
-      it.armada || '-',
       it.catatan || '-',
     ]);
     downloadCSV(
@@ -198,7 +196,6 @@ export const GrafikCleanUpPantai: React.FC<Props> = ({
       'Plastik (kg)',
       'Residu (kg)',
       'Total Sampah (kg)',
-      'Armada',
       'Catatan',
     ];
     const rows = filteredItems.map((it, idx) => {
@@ -214,7 +211,6 @@ export const GrafikCleanUpPantai: React.FC<Props> = ({
         formatNumberID(plastik, 1),
         formatNumberID(residu, 1),
         formatNumberID(daur + plastik + residu, 1),
-        it.armada || '-',
         it.catatan || '-',
       ];
     });
@@ -228,7 +224,6 @@ export const GrafikCleanUpPantai: React.FC<Props> = ({
         `${formatNumberID(totalPlastik, 1)} kg`,
         `${formatNumberID(totalResidu, 1)} kg`,
         `${formatNumberID(totalSampahCleanUp, 1)} kg`,
-        '-',
         '-',
       ],
     ];

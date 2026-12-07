@@ -169,7 +169,6 @@ export const CleanUpPantaiView: React.FC<Props> = ({
       'Plastik (Kg)',
       'Residu (Kg)',
       'Total Sampah (Kg)',
-      'Armada / Tim',
       'Catatan',
     ];
     const rows = filteredList.map(it => {
@@ -186,7 +185,6 @@ export const CleanUpPantaiView: React.FC<Props> = ({
         plastik,
         residu,
         total,
-        it.armada || 'Tim Relawan',
         it.catatan || '',
       ];
     });
@@ -229,7 +227,6 @@ export const CleanUpPantaiView: React.FC<Props> = ({
       'Plastik (kg)',
       'Residu (kg)',
       'Total (kg)',
-      'Armada / Tim',
       'Catatan',
     ];
 
@@ -248,7 +245,6 @@ export const CleanUpPantaiView: React.FC<Props> = ({
         formatNumberID(plastik, 1),
         formatNumberID(residu, 1),
         formatNumberID(total, 1),
-        it.armada || 'Tim Relawan',
         it.catatan || '-',
       ];
     });
@@ -265,7 +261,6 @@ export const CleanUpPantaiView: React.FC<Props> = ({
         `${formatNumberID(expTotalPlastik, 1)} kg`,
         `${formatNumberID(expTotalResidu, 1)} kg`,
         `${formatNumberID(expTotalSampah, 1)} kg`,
-        '-',
         '-',
       ],
     ];
@@ -517,7 +512,6 @@ export const CleanUpPantaiView: React.FC<Props> = ({
                 <th className="px-3 py-3 text-right bg-sky-800 text-sky-100 border-r border-sky-700">Plastik (kg)</th>
                 <th className="px-3 py-3 text-right bg-rose-800 text-rose-100 border-r border-rose-700">Residu (kg)</th>
                 <th className="px-3 py-3 text-right bg-cyan-950 text-cyan-200 border-r border-cyan-900 font-extrabold">Total (kg)</th>
-                <th className="px-3 py-3 border-r border-cyan-800">Armada / Tim</th>
                 <th className="px-3 py-3 border-r border-cyan-800 min-w-[140px]">Catatan</th>
                 {!isReadOnly && <th className="px-3 py-3 text-center w-20">Aksi</th>}
               </tr>
@@ -525,7 +519,7 @@ export const CleanUpPantaiView: React.FC<Props> = ({
             <tbody className="divide-y divide-slate-200 font-mono">
               {filteredList.length === 0 ? (
                 <tr>
-                  <td colSpan={isReadOnly ? 10 : 12} className="px-4 py-12 text-center text-slate-400 font-sans">
+                  <td colSpan={isReadOnly ? 9 : 11} className="px-4 py-12 text-center text-slate-400 font-sans">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Waves className="w-8 h-8 text-slate-300" />
                       <p className="text-sm font-medium">Belum ada catatan kegiatan clean-up pantai pada periode ini.</p>
@@ -598,9 +592,6 @@ export const CleanUpPantaiView: React.FC<Props> = ({
                       <td className="px-3 py-2.5 text-right font-extrabold text-cyan-950 bg-cyan-100/50 border-r border-slate-200">
                         {formatNumberID(total, 1)}
                       </td>
-                      <td className="px-3 py-2.5 font-sans text-slate-700 border-r border-slate-200">
-                        {item.armada || 'Tim Relawan'}
-                      </td>
                       <td className="px-3 py-2.5 font-sans text-slate-600 border-r border-slate-200 text-2xs">
                         {item.catatan || '-'}
                       </td>
@@ -634,7 +625,7 @@ export const CleanUpPantaiView: React.FC<Props> = ({
             {filteredList.length > 0 && (
               <tfoot className="bg-cyan-950 text-white font-mono font-bold border-t-2 border-cyan-800">
                 <tr>
-                  <td colSpan={3} className="px-4 py-3 font-sans">
+                  <td colSpan={isReadOnly ? 2 : 3} className="px-4 py-3 font-sans">
                     TOTAL KESELURUHAN ({filteredList.length} KEGIATAN)
                   </td>
                   <td className="px-3 py-3 text-center font-sans">
@@ -653,7 +644,7 @@ export const CleanUpPantaiView: React.FC<Props> = ({
                   <td className="px-3 py-3 text-right bg-cyan-900 text-cyan-100 text-sm">
                     {formatNumberID(totalSampahCleanUp, 1)} kg
                   </td>
-                  <td colSpan={3}></td>
+                  <td colSpan={isReadOnly ? 1 : 2}></td>
                 </tr>
               </tfoot>
             )}
