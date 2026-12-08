@@ -603,3 +603,62 @@ export function getDefaultDensitasOPS(
 
   return { organik, anorganik };
 }
+
+const getPelangganRegionRank = (val?: string): { empty: boolean; num: number; str: string } => {
+  const s = String(val ?? '').trim();
+  if (!s || s === '-') {
+    return { empty: true, num: Number.MAX_SAFE_INTEGER, str: '' };
+  }
+  const match = s.match(/\d+/);
+  if (match) {
+    return { empty: false, num: parseInt(match[0], 10), str: s.toLowerCase() };
+  }
+  return { empty: false, num: Number.MAX_SAFE_INTEGER - 1, str: s.toLowerCase() };
+};
+
+export function comparePelangganByRT(
+  a: { rt?: string; sektor?: string; unit?: string; nama?: string; no?: number; opsId?: string },
+  b: { rt?: string; sektor?: string; unit?: string; nama?: string; no?: number; opsId?: string },
+  opsOrderMap?: Map<string, number>
+): number {
+  if (opsOrderMap) {
+    const opsA = opsOrderMap.get(String(a.opsId || '')) ?? Number.MAX_SAFE_INTEGER;
+    const opsB = opsOrderMap.get(String(b.opsId || '')) ?? Number.MAX_SAFE_INTEGER;
+    if (opsA !== opsB) return opsA - opsB;
+  }
+
+  const rtA = getPelangganRegionRank(a.rt);
+  const rtB = getPelangganRegionRank(b.rt);
+  if (rtA.empty !== rtB.empty) return rtA.empty ? 1 : -1;
+  if (rtA.num !== rtB.num) return rtA.num - rtB.num;
+  if (rtA.str !== rtB.str) {
+    const cmpRt = rtA.str.localeCompare(rtB.str, 'id', { numeric: true, sensitivity: 'base' });
+    if (cmpRt !== 0) return cmpRt;
+  }
+
+  const sekA = getPelangganRegionRank(a.sektor);
+  const sekB = getPelangganRegionRank(b.sektor);
+  if (sekA.empty !== sekB.empty) return sekA.empty ? 1 : -1;
+  if (sekA.num !== sekB.num) return sekA.num - sekB.num;
+  if (sekA.str !== sekB.str) {
+    const cmpSek = sekA.str.localeCompare(sekB.str, 'id', { numeric: true, sensitivity: 'base' });
+    if (cmpSek !== 0) return cmpSek;
+  }
+
+  const unitA = getPelangganRegionRank(a.unit);
+  const unitB = getPelangganRegionRank(b.unit);
+  if (unitA.empty !== unitB.empty) return unitA.empty ? 1 : -1;
+  if (unitA.num !== unitB.num) return unitA.num - unitB.num;
+  if (unitA.str !== unitB.str) {
+    const cmpUnit = unitA.str.localeCompare(unitB.str, 'id', { numeric: true, sensitivity: 'base' });
+    if (cmpUnit !== 0) return cmpUnit;
+  }
+
+  const namaA = String(a.nama || '').trim();
+  const namaB = String(b.nama || '').trim();
+  const cmpNama = namaA.localeCompare(namaB, 'id', { numeric: true, sensitivity: 'base' });
+  if (cmpNama !== 0) return cmpNama;
+
+  return (Number(a.no) || 0) - (Number(b.no) || 0);
+}
+

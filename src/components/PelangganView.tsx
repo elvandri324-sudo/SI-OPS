@@ -11,6 +11,7 @@ import {
   getTarifPelangganBulan,
   hitungTargetTagihanPelangganSetahun,
   syncMahuOpsIdsFromList,
+  comparePelangganByRT,
 } from '../utils/format';
 import { downloadPDF } from '../utils/pdfExport';
 import {
@@ -231,19 +232,27 @@ export const PelangganView: React.FC<Props> = ({
   const aktifCount = pelangganList.filter(p => p.status === 'Aktif').length;
   const berhentiCount = pelangganList.filter(p => p.status === 'Berhenti').length;
 
+  const opsOrderMap = useMemo(() => {
+    const map = new Map<string, number>();
+    opsList.forEach((o, idx) => {
+      if (o && o.id) map.set(o.id, idx);
+    });
+    return map;
+  }, [opsList]);
+
   // Filter options
   const uniqueRTs = Array.from(
     new Set(pelangganList.map(p => (p.rt !== undefined && p.rt !== null ? String(p.rt) : '')).filter(r => r && r !== '-'))
-  ).sort();
+  ).sort((a, b) => a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' }));
   const uniqueZonas = Array.from(
     new Set(pelangganList.map(p => (p.zona !== undefined && p.zona !== null ? String(p.zona) : '')).filter(Boolean))
-  ).sort();
+  ).sort((a, b) => a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' }));
   const uniqueSektors = Array.from(
     new Set(pelangganList.map(p => (p.sektor !== undefined && p.sektor !== null ? String(p.sektor) : '')).filter(Boolean))
-  ).sort();
+  ).sort((a, b) => a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' }));
   const uniqueUnits = Array.from(
     new Set(pelangganList.map(p => (p.unit !== undefined && p.unit !== null ? String(p.unit) : '')).filter(Boolean))
-  ).sort();
+  ).sort((a, b) => a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' }));
 
   // High-performance O(1) Map lookup for fee payments
   // Eliminates tens of millions of linear array scanning operations during matrix rendering
@@ -258,34 +267,38 @@ export const PelangganView: React.FC<Props> = ({
     return map;
   }, [pembayaranList]);
 
-  // Filtered customer list (memoized to avoid unneeded filtering on unrelated re-renders)
+  // Filtered and RT-sorted customer list (memoized to avoid unneeded filtering on unrelated re-renders)
   const filteredPelanggan = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    return pelangganList.filter(p => {
-      if (!p) return false;
-      const rtStr = p.rt !== undefined && p.rt !== null ? String(p.rt) : '';
-      const zonaStr = p.zona !== undefined && p.zona !== null ? String(p.zona) : '';
-      const sektorStr = p.sektor !== undefined && p.sektor !== null ? String(p.sektor) : '';
-      const unitStr = p.unit !== undefined && p.unit !== null ? String(p.unit) : '';
-      const matchesSearch =
-        !q ||
-        String(p.nama || '').toLowerCase().includes(q) ||
-        (!isOuwActive && rtStr && rtStr.toLowerCase().includes(q)) ||
-        (hasRhun && zonaStr && zonaStr.toLowerCase().includes(q)) ||
-        (hasSektor && sektorStr && sektorStr.toLowerCase().includes(q)) ||
-        (hasUnit && unitStr && unitStr.toLowerCase().includes(q)) ||
-        String(p.kategori || '').toLowerCase().includes(q);
-      const matchesRT = isOuwActive ? true : (filterRT === 'all' || rtStr === filterRT);
-      const matchesZona = !hasRhun ? true : (filterZona === 'all' || zonaStr === filterZona);
-      const matchesSektor = !hasSektor ? true : (filterSektor === 'all' || sektorStr === filterSektor);
-      const matchesUnit = !hasUnit ? true : (filterUnit === 'all' || unitStr === filterUnit);
-      const matchesStatus = filterStatus === 'all' || p.status === filterStatus;
-      return matchesSearch && matchesRT && matchesZona && matchesSektor && matchesUnit && matchesStatus;
-    });
+    return pelangganList
+      .filter(p => {
+        if (!p) return false;
+        const rtStr = p.rt !== undefined && p.rt !== null ? String(p.rt) : '';
+        const zonaStr = p.zona !== undefined && p.zona !== null ? String(p.zona) : '';
+        const sektorStr = p.sektor !== undefined && p.sektor !== null ? String(p.sektor) : '';
+        const unitStr = p.unit !== undefined && p.unit !== null ? String(p.unit) : '';
+        const matchesSearch =
+          !q ||
+          String(p.nama || '').toLowerCase().includes(q) ||
+          (!isOuwActive && rtStr && rtStr.toLowerCase().includes(q)) ||
+          (hasRhun && zonaStr && zonaStr.toLowerCase().includes(q)) ||
+          (hasSektor && sektorStr && sektorStr.toLowerCase().includes(q)) ||
+          (hasUnit && unitStr && unitStr.toLowerCase().includes(q)) ||
+          String(p.kategori || '').toLowerCase().includes(q);
+        const matchesRT = isOuwActive ? true : (filterRT === 'all' || rtStr === filterRT);
+        const matchesZona = !hasRhun ? true : (filterZona === 'all' || zonaStr === filterZona);
+        const matchesSektor = !hasSektor ? true : (filterSektor === 'all' || sektorStr === filterSektor);
+        const matchesUnit = !hasUnit ? true : (filterUnit === 'all' || unitStr === filterUnit);
+        const matchesStatus = filterStatus === 'all' || p.status === filterStatus;
+        return matchesSearch && matchesRT && matchesZona && matchesSektor && matchesUnit && matchesStatus;
+      })
+      .sort((a, b) => comparePelangganByRT(a, b, isAllOPS ? opsOrderMap : undefined));
   }, [
     pelangganList,
     searchQuery,
     isOuwActive,
+    isAllOPS,
+    opsOrderMap,
     hasRhun,
     hasSektor,
     hasUnit,
@@ -492,7 +505,7 @@ export const PelangganView: React.FC<Props> = ({
         rows,
       });
     } else {
-      // Export Matriks Pembayaran Iuran sesuai rentang bulan mulai - sampai bulan (Portrait, 7 kolom ringkas)
+      // Export Matriks Pembayaran Iuran sesuai rentang bulan mulai - sampai bulan (Portrait, 8 kolom ringkas)
       const yearToUse = period.year;
       const monthNumbers = Array.from(
         { length: period.endMonth - period.startMonth + 1 },
@@ -508,6 +521,7 @@ export const PelangganView: React.FC<Props> = ({
         'RT',
         'Tarif',
         'Total Bayar',
+        isFullYearRange ? 'Jumlah Tunggakan' : 'Tunggakan',
       ];
 
       const monthlyTotals = monthNumbers.map(mNum =>
@@ -528,11 +542,63 @@ export const PelangganView: React.FC<Props> = ({
       const grandTotalTarget = monthlyTargets.reduce((s, a) => s + a, 0);
       const grandTotalPct = grandTotalTarget > 0 ? (grandTotalRealisasi / grandTotalTarget) * 100 : 0;
 
+      let grandTotalTunggakan = 0;
+
       const rows = filteredPelanggan.map((p, idx) => {
         const rowPaid = monthNumbers.reduce((s, mNum) => {
           const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
           return s + (byr?.jumlah || 0);
         }, 0);
+
+        const rowTargetPeriod = monthNumbers.reduce((s, mNum) => {
+          if (!isPelangganTargetDiBulan(p, yearToUse, mNum)) return s;
+          return s + getTarifPelangganBulan(p, yearToUse, mNum);
+        }, 0);
+
+        let rowPaidYear = 0;
+        for (let m = 1; m <= 12; m++) {
+          const byr = paymentMap.get(`${p.id}_${yearToUse}_${m}`);
+          rowPaidYear += byr?.jumlah || 0;
+        }
+        const rowTargetYear = hitungTargetTagihanPelangganSetahun(p, yearToUse);
+        const isLunasSetahun = rowTargetYear > 0 && rowPaidYear >= rowTargetYear;
+
+        let rowPaidUpToEnd = 0;
+        let rowTargetUpToEnd = 0;
+        for (let m = 1; m <= period.endMonth; m++) {
+          const byr = paymentMap.get(`${p.id}_${yearToUse}_${m}`);
+          rowPaidUpToEnd += byr?.jumlah || 0;
+          if (isPelangganTargetDiBulan(p, yearToUse, m)) {
+            rowTargetUpToEnd += getTarifPelangganBulan(p, yearToUse, m);
+          }
+        }
+        const isLunasSdAkhirPeriode = rowTargetUpToEnd > 0 && rowPaidUpToEnd >= rowTargetUpToEnd;
+
+        let rowTunggakan = 0;
+        let tunggakanLabel = '-';
+
+        if (isFullYearRange) {
+          if (rowTargetYear > 0) {
+            rowTunggakan = Math.max(0, rowTargetYear - rowPaidYear);
+            tunggakanLabel = rowTunggakan === 0 ? 'Lunas' : formatRupiah(rowTunggakan, false);
+          } else if (rowPaidYear > 0) {
+            tunggakanLabel = 'Lunas';
+          }
+        } else {
+          if (rowTargetPeriod > 0) {
+            if (isLunasSetahun || rowPaid >= rowTargetPeriod || isLunasSdAkhirPeriode) {
+              rowTunggakan = 0;
+              tunggakanLabel = 'Lunas';
+            } else {
+              rowTunggakan = Math.max(0, rowTargetPeriod - rowPaid);
+              tunggakanLabel = formatRupiah(rowTunggakan, false);
+            }
+          } else if (rowPaid > 0) {
+            tunggakanLabel = 'Lunas';
+          }
+        }
+
+        grandTotalTunggakan += rowTunggakan;
 
         return [
           idx + 1,
@@ -542,11 +608,12 @@ export const PelangganView: React.FC<Props> = ({
           p.rt || '-',
           formatRupiah(p.tarifPerBulan, false),
           formatRupiah(rowPaid, false),
+          tunggakanLabel,
         ];
       });
 
       const footRows: (string | number)[][] = [
-        ['', 'TOTAL REALISASI', '', '', '', '', formatRupiah(grandTotalRealisasi, false)],
+        ['', 'TOTAL REALISASI', '', '', '', '', formatRupiah(grandTotalRealisasi, false), ''],
         [
           '',
           isFullYearRange ? 'TARGET TAGIHAN SETAHUN' : 'TARGET TAGIHAN PERIODE',
@@ -555,8 +622,10 @@ export const PelangganView: React.FC<Props> = ({
           '',
           '',
           formatRupiah(grandTotalTarget, false),
+          '',
         ],
-        ['', '% CAPAIAN REALISASI', '', '', '', '', `${formatNumberID(grandTotalPct, 1)}%`],
+        ['', 'TOTAL TUNGGAKAN', '', '', '', '', '', formatRupiah(grandTotalTunggakan, false)],
+        ['', '% CAPAIAN REALISASI', '', '', '', '', `${formatNumberID(grandTotalPct, 1)}%`, ''],
       ];
 
       downloadPDF({

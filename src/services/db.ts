@@ -31,6 +31,7 @@ import {
   compareKasChronological,
   syncMahuOpsIdsFromList,
   coerceDateString,
+  comparePelangganByRT,
 } from '../utils/format';
 
 const DB_KEY = 'si_ops_local_database_v1';
@@ -489,11 +490,17 @@ class LocalDB {
   }
 
   public getPelangganList(opsId?: string): Pelanggan[] {
+    const opsOrderMap = new Map<string, number>();
+    (this.state.opsList || []).forEach((o, idx) => {
+      if (o?.id) opsOrderMap.set(o.id, idx);
+    });
     const list = this.state.pelangganList.map(p => this.sanitizePelangganRegion(p));
     if (!opsId || opsId === 'all') {
-      return list;
+      return list.sort((a, b) => comparePelangganByRT(a, b, opsOrderMap));
     }
-    return list.filter(p => p.opsId === opsId);
+    return list
+      .filter(p => p.opsId === opsId)
+      .sort((a, b) => comparePelangganByRT(a, b));
   }
 
   public savePelanggan(pelanggan: Pelanggan) {
