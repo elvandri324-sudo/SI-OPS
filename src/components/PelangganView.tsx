@@ -114,7 +114,7 @@ export const PelangganView: React.FC<Props> = ({
   }, [mode]);
 
   const [matriksYear, setMatriksYear] = useState<number>(selectedYear);
-  const [selectedMatriksMonth, setSelectedMatriksMonth] = useState<number>(1);
+  const [selectedMatriksMonth] = useState<number>(1);
 
   // Sync matriksYear when top toolbar selectedYear changes
   useEffect(() => {
@@ -543,6 +543,9 @@ export const PelangganView: React.FC<Props> = ({
       const grandTotalPct = grandTotalTarget > 0 ? (grandTotalRealisasi / grandTotalTarget) * 100 : 0;
 
       let grandTotalTunggakan = 0;
+      let targetPelangganCount = 0;
+      let payingTargetCount = 0;
+      let payingAllCount = 0;
 
       const rows = filteredPelanggan.map((p, idx) => {
         const rowPaid = monthNumbers.reduce((s, mNum) => {
@@ -579,13 +582,28 @@ export const PelangganView: React.FC<Props> = ({
 
         if (isFullYearRange) {
           if (rowTargetYear > 0) {
+            targetPelangganCount++;
+            if (rowPaidYear > 0) {
+              payingTargetCount++;
+            }
             rowTunggakan = Math.max(0, rowTargetYear - rowPaidYear);
             tunggakanLabel = rowTunggakan === 0 ? 'Lunas' : formatRupiah(rowTunggakan, false);
           } else if (rowPaidYear > 0) {
             tunggakanLabel = 'Lunas';
           }
+          if (rowPaidYear > 0) {
+            payingAllCount++;
+          }
         } else {
+          const isCoveredPeriod = rowPaid > 0 || (rowTargetPeriod > 0 && (isLunasSetahun || isLunasSdAkhirPeriode));
+          if (isCoveredPeriod) {
+            payingAllCount++;
+          }
           if (rowTargetPeriod > 0) {
+            targetPelangganCount++;
+            if (isCoveredPeriod) {
+              payingTargetCount++;
+            }
             if (isLunasSetahun || rowPaid >= rowTargetPeriod || isLunasSdAkhirPeriode) {
               rowTunggakan = 0;
               tunggakanLabel = 'Lunas';
@@ -612,6 +630,10 @@ export const PelangganView: React.FC<Props> = ({
         ];
       });
 
+      const denominatorPelanggan = targetPelangganCount > 0 ? targetPelangganCount : filteredPelanggan.length;
+      const numeratorPelanggan = targetPelangganCount > 0 ? payingTargetCount : payingAllCount;
+      const pelangganBayarPct = denominatorPelanggan > 0 ? (numeratorPelanggan / denominatorPelanggan) * 100 : 0;
+
       const footRows: (string | number)[][] = [
         ['', 'TOTAL REALISASI', '', '', '', '', formatRupiah(grandTotalRealisasi, false), ''],
         [
@@ -625,13 +647,23 @@ export const PelangganView: React.FC<Props> = ({
           '',
         ],
         ['', 'TOTAL TUNGGAKAN', '', '', '', '', '', formatRupiah(grandTotalTunggakan, false)],
-        ['', '% CAPAIAN REALISASI', '', '', '', '', `${formatNumberID(grandTotalPct, 1)}%`, ''],
+        ['', '% CAPAIAN REALISASI (UANG / TARGET)', '', '', '', '', `${formatNumberID(grandTotalPct, 1)}%`, ''],
+        [
+          '',
+          '% CAPAIAN REALISASI (PELANGGAN BAYAR)',
+          '',
+          '',
+          '',
+          '',
+          `${formatNumberID(pelangganBayarPct, 1)}%`,
+          `${numeratorPelanggan} / ${denominatorPelanggan} KK`,
+        ],
       ];
 
       downloadPDF({
         filename: `Matriks_Pembayaran_Iuran_${activeOPS.kode}_${period.fileSuffix}.pdf`,
         title: `LAPORAN PEMBAYARAN IURAN WARGA (${period.periodLabel.toUpperCase()})`,
-        subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${period.periodLabel} | Target Tagihan Pelanggan Aktif Sejak Mulai Layanan`,
+        subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${period.periodLabel}`,
         opsName: activeOPS.nama,
         orientation: 'portrait',
         summaryItems: [
@@ -1532,166 +1564,6 @@ export const PelangganView: React.FC<Props> = ({
                   <span className="text-amber-700 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">{grandTotalKurangKK} Kurang</span>
                   <span className="text-rose-700 font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">{grandTotalBelumBayarKK} Nunggak</span>
                 </div>
-              </div>
-            </div>
-
-            {/* Rincian Target & Realisasi Per Bulan di Bawah Kartu Tahunan */}
-            <div className="p-3 bg-emerald-50/50 border-b border-teal-200/60 space-y-2.5">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-teal-900">
-                    Target &amp; Realisasi Per Bulan ({MONTH_NAMES_ID[selectedMatriksMonth - 1]} {matriksYear})
-                  </span>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 font-semibold">
-                    Klik bulan untuk lihat rincian
-                  </span>
-                </div>
-
-                {/* Pilihan Bulan Cepat (Jan - Des) */}
-                <div className="flex flex-wrap items-center gap-1">
-                  {MONTH_SHORT_ID.map((mShort, idx) => {
-                    const mNum = idx + 1;
-                    const isSelected = selectedMatriksMonth === mNum;
-                    const hasData = monthlyTotals[idx] > 0;
-                    return (
-                      <button
-                        key={mNum}
-                        type="button"
-                        onClick={() => setSelectedMatriksMonth(mNum)}
-                        className={`px-2 py-1 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer tabular-nums ${
-                          isSelected
-                            ? 'bg-teal-700 text-white shadow-2xs'
-                            : hasData
-                            ? 'bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-50'
-                            : 'bg-white/70 text-slate-500 border border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {mShort}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 4 Kartu Target & Realisasi Bulan Terpilih */}
-              {(() => {
-                const mIdx = selectedMatriksMonth - 1;
-                const monthRealisasi = monthlyTotals[mIdx] || 0;
-                const monthTarget = monthlyTargets[mIdx] || 0;
-                const monthPct = monthlyPcts[mIdx] || 0;
-                const monthPayers = monthlyPayerCounts[mIdx] || 0;
-                const activeKKInMonth = filteredPelanggan.filter(p =>
-                  isPelangganTargetDiBulan(p, matriksYear, selectedMatriksMonth)
-                ).length;
-
-                return (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 text-xs font-medium">
-                    <div className="bg-white p-2.5 rounded-lg border border-emerald-200 shadow-2xs min-w-0 overflow-hidden">
-                      <div className="text-[10px] text-slate-500 uppercase font-semibold truncate">
-                        Realisasi Terkumpul ({MONTH_SHORT_ID[mIdx]} {matriksYear})
-                      </div>
-                      <div className="text-sm font-bold text-emerald-700 font-mono tabular-nums mt-0.5 truncate">
-                        {formatRupiah(monthRealisasi, true)}
-                      </div>
-                    </div>
-                    <div className="bg-white p-2.5 rounded-lg border border-emerald-200 shadow-2xs min-w-0 overflow-hidden">
-                      <div className="text-[10px] text-slate-500 uppercase font-semibold truncate">
-                        Target Tagihan ({MONTH_SHORT_ID[mIdx]} {matriksYear})
-                      </div>
-                      <div className="text-sm font-bold text-slate-800 font-mono tabular-nums mt-0.5 truncate">
-                        {formatRupiah(monthTarget, true)}
-                      </div>
-                    </div>
-                    <div className="bg-white p-2.5 rounded-lg border border-emerald-200 shadow-2xs min-w-0 overflow-hidden">
-                      <div className="text-[10px] text-slate-500 uppercase font-semibold truncate">
-                        Persentase Realisasi ({MONTH_SHORT_ID[mIdx]})
-                      </div>
-                      <div className="text-sm font-bold text-teal-700 font-mono tabular-nums mt-0.5 truncate">
-                        {formatNumberID(monthPct, 1)}%
-                      </div>
-                    </div>
-                    <div className="bg-white p-2.5 rounded-lg border border-emerald-200 shadow-2xs min-w-0 overflow-hidden">
-                      <div className="text-[10px] text-slate-500 uppercase font-semibold truncate">
-                        Status Warga ({MONTH_SHORT_ID[mIdx]} {matriksYear})
-                      </div>
-                      <div className="text-sm font-bold text-slate-800 font-mono tabular-nums mt-0.5 truncate">
-                        {monthPayers} / {activeKKInMonth} KK
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px] font-mono">
-                        <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">{monthlyLunasCounts[mIdx] || 0} Lunas</span>
-                        <span className="text-amber-700 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">{monthlyKurangCounts[mIdx] || 0} Kurang</span>
-                        <span className="text-rose-700 font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">{monthlyBelumBayarCounts[mIdx] || 0} Nunggak</span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Ringkasan Matriks 12 Bulan (Target vs Realisasi Per Bulan) */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-1.5 pt-1">
-                {MONTH_SHORT_ID.map((mShort, idx) => {
-                  const mReal = monthlyTotals[idx] || 0;
-                  const mTgt = monthlyTargets[idx] || 0;
-                  const mPct = monthlyPcts[idx] || 0;
-                  const mPay = monthlyPayerCounts[idx] || 0;
-                  const isCurrentSelected = selectedMatriksMonth === idx + 1;
-                  const isMonthLocked =
-                    activeOPS.id !== 'all'
-                      ? lockedKasMonths.some(
-                          l => l.opsId === activeOPS.id && l.tahun === matriksYear && l.bulan === idx + 1
-                        )
-                      : lockedKasMonths.some(
-                          l => l.tahun === matriksYear && l.bulan === idx + 1
-                        );
-                  return (
-                    <div
-                      key={idx}
-                      onClick={() => setSelectedMatriksMonth(idx + 1)}
-                      className={`p-2 rounded-lg border transition-all cursor-pointer ${
-                        isCurrentSelected
-                          ? 'bg-teal-900 text-white border-teal-700 shadow-xs'
-                          : 'bg-white hover:bg-teal-50/50 border-slate-200 text-slate-800'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between text-[10px] font-bold">
-                        <span className={`inline-flex items-center gap-1 ${isCurrentSelected ? 'text-teal-200' : 'text-slate-600'}`}>
-                          {MONTH_NAMES_ID[idx]}
-                          {isMonthLocked && (
-                            <span title="Kas bulan ini sudah Tutup Buku (Terkunci)">
-                              <Lock className={`w-2.5 h-2.5 ${isCurrentSelected ? 'text-amber-300' : 'text-amber-600'}`} />
-                            </span>
-                          )}
-                        </span>
-                        <span
-                          className={`font-mono tabular-nums px-1.5 py-0.2 rounded ${
-                            isCurrentSelected
-                              ? 'bg-teal-700 text-emerald-300'
-                              : mPct >= 50
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : mPct > 0
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-slate-100 text-slate-500'
-                          }`}
-                        >
-                          {formatNumberID(mPct, 1)}%
-                        </span>
-                      </div>
-                      <div className="mt-1 font-mono tabular-nums text-[11px] font-bold truncate">
-                        <span className={isCurrentSelected ? 'text-emerald-300' : 'text-emerald-700'}>
-                          {formatRupiah(mReal, false)}
-                        </span>
-                      </div>
-                      <div
-                        className={`text-[10px] font-mono tabular-nums flex items-center justify-between mt-0.5 ${
-                          isCurrentSelected ? 'text-teal-200/90' : 'text-slate-500'
-                        }`}
-                      >
-                        <span className="truncate">Tgt: {formatRupiah(mTgt, false)}</span>
-                        <span className="shrink-0 ml-1">{mPay} KK</span>
-                      </div>
-                    </div>
-                  );
-                })}
               </div>
             </div>
 

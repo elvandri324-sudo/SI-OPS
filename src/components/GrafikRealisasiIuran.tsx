@@ -211,7 +211,7 @@ export const GrafikRealisasiIuran: React.FC<Props> = ({
     downloadPDF({
       filename: `Realisasi_Iuran_${activeOPS.kode}_${selectedYear}.pdf`,
       title: `LAPORAN TARGET & REALISASI IURAN WARGA (${selectedYear})`,
-      subtitle: `Organisasi: ${activeOPS.nama} | Target Dihitung dari Pelanggan Aktif Sejak Mulai Layanan`,
+      subtitle: `Organisasi: ${activeOPS.nama} | Tahun: ${selectedYear}`,
       opsName: activeOPS.nama,
       orientation: 'landscape',
       summaryItems: [
