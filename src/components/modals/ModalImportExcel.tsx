@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import {
   Pelanggan,
@@ -91,8 +91,17 @@ export const ModalImportExcel: React.FC<Props> = ({
     targetOpsId.toLowerCase().includes('rhun') ||
     (selectedOpsObj?.nama || '').toLowerCase().includes('rhun') ||
     (selectedOpsObj?.kode || '').toUpperCase().includes('PR') ||
-    (selectedOpsObj?.wilayah || '').toLowerCase().includes('rhun') ||
-    selectedOpsObj?.metodeUkurDefault === 'karung';
+    (selectedOpsObj?.wilayah || '').toLowerCase().includes('rhun');
+
+  useEffect(() => {
+    if (isOpen) {
+      if (activeOPS.id !== 'all') {
+        setTargetOpsId(activeOPS.id);
+      } else if (!opsList.some(o => o.id === targetOpsId)) {
+        setTargetOpsId(opsList[0]?.id || 'ops-tanah-rata');
+      }
+    }
+  }, [isOpen, activeOPS.id, opsList]);
 
   if (!isOpen) return null;
 
@@ -735,7 +744,8 @@ export const ModalImportExcel: React.FC<Props> = ({
         const jumlahPenghuniRumah = Number(anggotaRaw) > 0 ? Number(anggotaRaw) : 4;
 
         const zonaRaw = extractCol(rowNorm, ['zona', 'zonawilayah', 'wilayahzona']);
-        const zona = zonaRaw ? String(zonaRaw).trim() : (isTargetRhun ? 'Zona 1' : undefined);
+        const parsedPelZona = zonaRaw ? String(zonaRaw).trim() : undefined;
+        const zona = isTargetRhun ? (parsedPelZona || 'Zona 1') : undefined;
 
         const sektorRaw = extractCol(rowNorm, [
           'sektor',
@@ -801,13 +811,14 @@ export const ModalImportExcel: React.FC<Props> = ({
           jumlahPenghuniRumah,
           jumlahAnggotaKeluarga: jumlahPenghuniRumah,
           zona,
+          _excelZona: parsedPelZona,
           sektor,
           unit,
           tanggalMulai: tglMulai,
           status,
           tarifPerBulan: tarif,
           catatan,
-        });
+        } as any);
       });
       setPreviewItems(parsed);
     } else if (importType === 'transaksi') {
@@ -870,7 +881,7 @@ export const ModalImportExcel: React.FC<Props> = ({
         const catatan = String(extractCol(rowNorm, ['catatan', 'keterangan', 'uraian', 'deskripsi', 'ket', 'notes']) || '').trim();
         const zonaRaw = extractCol(rowNorm, ['zonawilayah', 'wilayahzona', 'zona', 'wilayah']);
         const parsedZona = normalizeZona(zonaRaw);
-        const finalZona = parsedZona || (isTargetRhun ? defaultImportZona : undefined);
+        const finalZona = isTargetRhun ? (parsedZona || defaultImportZona) : undefined;
 
         // 4. KK / Relawan
         const rawKK = extractCol(rowNorm, [
@@ -905,6 +916,7 @@ export const ModalImportExcel: React.FC<Props> = ({
             hariTanggalLabel: formatDateID(tgl),
             sumberSampah: 'Clean-up Pantai',
             zona: finalZona,
+            _excelZona: parsedZona,
             _hasExcelZona: Boolean(parsedZona),
             lokasiPantai: lokasiFinal,
             jumlahRelawan: relawanCount,
@@ -979,6 +991,7 @@ export const ModalImportExcel: React.FC<Props> = ({
               sumberSampah: 'Pemukiman',
               metodeUkur: 'karung',
               zona: finalZona,
+              _excelZona: parsedZona,
               _hasExcelZona: Boolean(parsedZona),
               karungCampur: kCampur,
               beratRataKarungCampur: brCampur,
@@ -1078,6 +1091,7 @@ export const ModalImportExcel: React.FC<Props> = ({
               sumberSampah: 'Pemukiman',
               metodeUkur: 'bak',
               zona: finalZona,
+              _excelZona: parsedZona,
               _hasExcelZona: Boolean(parsedZona),
               pelangganTerlayani: kk,
               panjangBakCm: p,
@@ -1483,8 +1497,17 @@ export const ModalImportExcel: React.FC<Props> = ({
     const updatedItems = previewItems.map(item => {
       const cleanItem = { ...item };
       delete (cleanItem as any)._hasExcelZona;
-      if (importType === 'transaksi' && isTargetRhun && !cleanItem.zona) {
-        cleanItem.zona = defaultImportZona;
+      delete (cleanItem as any)._excelZona;
+      if (importType === 'transaksi') {
+        if (isTargetRhun) {
+          if (!cleanItem.zona) cleanItem.zona = defaultImportZona;
+        } else {
+          delete cleanItem.zona;
+        }
+      } else if (importType === 'pelanggan') {
+        if (!isTargetRhun) {
+          delete cleanItem.zona;
+        }
       }
       return {
         ...cleanItem,
@@ -1661,8 +1684,7 @@ export const ModalImportExcel: React.FC<Props> = ({
                       newOpsId.toLowerCase().includes('rhun') ||
                       (newTargetObj?.nama || '').toLowerCase().includes('rhun') ||
                       (newTargetObj?.kode || '').toUpperCase().includes('PR') ||
-                      (newTargetObj?.wilayah || '').toLowerCase().includes('rhun') ||
-                      newTargetObj?.metodeUkurDefault === 'karung';
+                      (newTargetObj?.wilayah || '').toLowerCase().includes('rhun');
 
                     if (previewItems.length > 0) {
                       if (importType === 'pelanggan') {
@@ -1670,6 +1692,7 @@ export const ModalImportExcel: React.FC<Props> = ({
                           prev.map(item => ({
                             ...item,
                             opsId: newOpsId,
+                            zona: isNewRhun ? (item._excelZona || item.zona || 'Zona 1') : undefined,
                             sektor: isNewMahu && (!item.sektor || item.sektor === '-') ? 'Sektor 1' : item.sektor,
                           }))
                         );
@@ -1678,7 +1701,7 @@ export const ModalImportExcel: React.FC<Props> = ({
                           prev.map(item => ({
                             ...item,
                             opsId: newOpsId,
-                            zona: isNewRhun ? (item.zona || defaultImportZona) : item.zona,
+                            zona: isNewRhun ? (item._excelZona || defaultImportZona) : undefined,
                           }))
                         );
                       }

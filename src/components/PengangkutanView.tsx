@@ -80,17 +80,29 @@ export const PengangkutanView: React.FC<Props> = ({
     setCurrentPage(1);
   }, [filterYear, filterMonth, filterOPS, filterZona, formatViewMode, searchQuery]);
 
-  // Reset filterOPS setiap kali unit OPS aktif berubah agar tidak tertinggal filter lama
+  const resolveOpsLabel = (opsId: string) => {
+    const found = opsList.find(o => o.id === opsId);
+    if (found) return found.nama;
+    if (opsId === 'ops-tanah-rata') return 'OPS Tanah Rata';
+    if (opsId === 'ops-pulau-rhun') return 'OPS Pulau Rhun';
+    if (opsId === 'ops-ouw') return 'OPS Negeri Ouw';
+    if (opsId === 'ops-mahu' || opsId === 'ops-mh') return 'OPS Negeri Mahu';
+    return opsId;
+  };
+
+  // Reset filterOPS, filterZona, dan formatViewMode setiap kali unit OPS aktif berubah
   useEffect(() => {
     setFilterOPS('all');
+    setFilterZona('all');
+    setFormatViewMode('auto');
   }, [activeOPS.id]);
 
-  // Deteksi khusus OPS Pulau Rhun
+  // Deteksi khusus OPS Pulau Rhun (hanya Pulau Rhun yang menggunakan Zona 1-3)
   const isRhun =
+    String(activeOPS.id || '') === 'ops-pulau-rhun' ||
     String(activeOPS.nama || '').toLowerCase().includes('rhun') ||
     String(activeOPS.kode || '').toUpperCase().includes('PR') ||
-    String(activeOPS.wilayah || '').toLowerCase().includes('rhun') ||
-    activeOPS.metodeUkurDefault === 'karung';
+    String(activeOPS.wilayah || '').toLowerCase().includes('rhun');
 
   // Hapus clean-up pantai dari Transaksi Sampah OPS (Clean-up Pantai sudah memiliki menu tersendiri)
   const opsListOnly = pengangkutanList.filter(
@@ -139,10 +151,15 @@ export const PengangkutanView: React.FC<Props> = ({
   const startIndex = (currentPage - 1) * pageSize;
   const paginatedList = filteredList.slice(startIndex, startIndex + pageSize);
 
-  // Tentukan apakah format tabel yang ditampilkan adalah metode karung (Pulau Rhun)
+  // Tentukan apakah format tabel yang ditampilkan adalah metode karung (Khusus Pulau Rhun atau jika seluruh data yang ditampilkan berformat karung)
   const isKarungTable =
     formatViewMode === 'karung' ||
-    (formatViewMode === 'auto' && (isRhun || filteredList.some(it => it.metodeUkur === 'karung' || it.zona)));
+    (formatViewMode === 'auto' &&
+      (isRhun || (activeOPS.id !== 'all' && filteredList.length > 0 && filteredList.every(it => it.metodeUkur === 'karung'))));
+
+  // Kolom Zona hanya relevan untuk OPS Pulau Rhun (atau mode Semua OPS jika memang ada baris berzona)
+  const showZonaColumn =
+    isRhun || (activeOPS.id === 'all' && filteredList.some(it => Boolean(it.zona)));
 
   // Multiselect logic
   const allFilteredIds = filteredList.map(it => it.id);
@@ -215,7 +232,7 @@ export const PengangkutanView: React.FC<Props> = ({
     if (isKarungTable) {
       const headers = [
         'Tanggal Kegiatan',
-        'Zona Wilayah',
+        ...(showZonaColumn ? ['Zona Wilayah'] : []),
         'Pelanggan Terlayani (KK)',
         'Karung Campur (bh)',
         'Berat Rata Campur (kg/krg)',
@@ -233,13 +250,13 @@ export const PengangkutanView: React.FC<Props> = ({
       ];
       const rows = filteredList.map(it => [
         it.hariTanggalLabel || it.tanggal,
-        it.zona || 'Zona 1',
+        ...(showZonaColumn ? [it.zona || '-'] : []),
         it.pelangganTerlayani || 0,
         it.karungCampur || 0,
         it.beratRataKarungCampur || 20,
         Number((it.beratCampurKg || 0).toFixed(1)),
         it.karungOrganik || 0,
-        it.beratRataKarungOrganik || (isRhun ? 15 : 25),
+        it.beratRataKarungOrganik || (isRhun || String(it.opsId || '').toLowerCase().includes('rhun') ? 15 : 25),
         Number((it.beratOrganikKg || 0).toFixed(1)),
         it.karungAnorganik || 0,
         it.beratRataKarungAnorganik || 12,
@@ -249,7 +266,7 @@ export const PengangkutanView: React.FC<Props> = ({
         it.armada || resolveArmada(it),
         it.catatan || '',
       ]);
-      downloadCSV(`Log_Sampah_Pulau_Rhun_${selectedYear}.csv`, headers, rows);
+      downloadCSV(`Log_Sampah_${activeOPS.kode}_${selectedYear}.csv`, headers, rows);
     } else {
       const headers = [
         'Tanggal Kegiatan',
@@ -271,22 +288,30 @@ export const PengangkutanView: React.FC<Props> = ({
       const rows = filteredList.map(it => [
         it.hariTanggalLabel || it.tanggal,
         it.pelangganTerlayani || 0,
-        it.panjangBakCm || 190,
-        it.lebarBakCm || 120,
-        it.metodeOrganik === 'timbang'
+        it.metodeUkur === 'karung' ? '-' : (it.panjangBakCm || 190),
+        it.metodeUkur === 'karung' ? '-' : (it.lebarBakCm || 120),
+        it.metodeUkur === 'karung'
+          ? `${it.karungOrganik || 0} Karung`
+          : it.metodeOrganik === 'timbang'
           ? 'Timbang Langsung'
           : it.ketinggianOrganikCm || 0,
-        it.metodeOrganik === 'timbang'
+        it.metodeUkur === 'karung'
+          ? 'Metode Karung'
+          : it.metodeOrganik === 'timbang'
           ? 'Timbang Langsung'
           : it.densitasOrganik || 320,
         it.volumeOrganikM3 || 0,
         it.beratOrganikKg || 0,
-        it.metodeAnorganik === 'timbang'
+        it.metodeUkur === 'karung'
+          ? `${it.karungAnorganik || 0} Karung`
+          : it.metodeAnorganik === 'timbang'
           ? 'Timbang Langsung'
           : it.metodeAnorganik === 'karung'
           ? `${it.karungAnorganik || 0} Karung`
           : it.ketinggianAnorganikCm || 0,
-        it.metodeAnorganik === 'timbang'
+        it.metodeUkur === 'karung'
+          ? `${it.beratRataKarungAnorganik || 12} kg/krg`
+          : it.metodeAnorganik === 'timbang'
           ? 'Timbang Langsung'
           : it.metodeAnorganik === 'karung'
           ? `${it.beratRataKarungAnorganik || 12} kg/krg`
@@ -370,7 +395,7 @@ export const PengangkutanView: React.FC<Props> = ({
       const headers = [
         'No',
         'Tanggal',
-        'Zona',
+        ...(showZonaColumn ? ['Zona'] : []),
         'KK Terlayani',
         'Krg Campur',
         'Brt Campur (kg)',
@@ -385,7 +410,7 @@ export const PengangkutanView: React.FC<Props> = ({
       const rows = exportList.map((it, idx) => [
         idx + 1,
         it.hariTanggalLabel || it.tanggal,
-        it.zona || 'Zona 1',
+        ...(showZonaColumn ? [it.zona || '-'] : []),
         it.pelangganTerlayani || 0,
         it.karungCampur || 0,
         formatNumberID(it.beratCampurKg || 0, 1),
@@ -401,7 +426,7 @@ export const PengangkutanView: React.FC<Props> = ({
         [
           '',
           'TOTAL AKUMULASI',
-          '-',
+          ...(showZonaColumn ? ['-'] : []),
           `${expAvgPelanggan} KK (Rata²)`,
           expKarungCampur,
           formatNumberID(expBeratCampur, 1),
@@ -467,13 +492,19 @@ export const PengangkutanView: React.FC<Props> = ({
         idx + 1,
         it.hariTanggalLabel || it.tanggal,
         it.pelangganTerlayani || 0,
-        `${it.panjangBakCm || 190}×${it.lebarBakCm || 120} cm`,
-        it.metodeOrganik === 'timbang'
+        it.metodeUkur === 'karung'
+          ? 'Karung'
+          : `${it.panjangBakCm || 190}×${it.lebarBakCm || 120} cm`,
+        it.metodeUkur === 'karung'
+          ? `${it.karungOrganik || 0} Krg`
+          : it.metodeOrganik === 'timbang'
           ? 'Timbang'
           : it.ketinggianOrganikCm || 0,
         formatNumberID(it.volumeOrganikM3 || 0, 2),
         formatNumberID(it.beratOrganikKg || 0, 1),
-        it.metodeAnorganik === 'timbang'
+        it.metodeUkur === 'karung'
+          ? `${it.karungAnorganik || 0} Krg`
+          : it.metodeAnorganik === 'timbang'
           ? 'Timbang'
           : it.metodeAnorganik === 'karung'
           ? `${it.karungAnorganik || 0} Krg`
@@ -599,8 +630,25 @@ export const PengangkutanView: React.FC<Props> = ({
             })}
           </select>
 
-          {/* Filter Zona Khusus Pulau Rhun / Data Berzona */}
-          {(isRhun || activeOPS.id === 'all' || opsListOnly.some(it => !!it.zona)) && (
+          {/* Filter OPS saat dalam mode 'Semua OPS' */}
+          {activeOPS.id === 'all' && opsList.length > 1 && (
+            <select
+              value={filterOPS}
+              onChange={e => setFilterOPS(e.target.value)}
+              className="px-2.5 py-1.5 text-xs font-semibold border border-teal-300 rounded-lg focus:ring-2 focus:ring-emerald-500 bg-teal-50 text-teal-900"
+              title="Filter Ritase Berdasarkan Organisasi OPS"
+            >
+              <option value="all">Semua OPS</option>
+              {opsList.map(o => (
+                <option key={o.id} value={o.id}>
+                  {o.nama}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {/* Filter Zona Khusus Pulau Rhun */}
+          {(isRhun || (activeOPS.id === 'all' && opsListOnly.some(it => Boolean(it.zona)))) && (
             <select
               value={filterZona}
               onChange={e => setFilterZona(e.target.value)}
@@ -757,12 +805,14 @@ export const PengangkutanView: React.FC<Props> = ({
                   >
                     Tanggal
                   </th>
-                  <th
-                    rowSpan={2}
-                    className="px-3 py-3 bg-emerald-950 text-white font-bold text-center border-r border-emerald-800 min-w-[90px]"
-                  >
-                    Zona
-                  </th>
+                  {showZonaColumn && (
+                    <th
+                      rowSpan={2}
+                      className="px-3 py-3 bg-emerald-950 text-white font-bold text-center border-r border-emerald-800 min-w-[90px]"
+                    >
+                      Zona
+                    </th>
+                  )}
                   <th
                     rowSpan={2}
                     className="px-3 py-3 bg-emerald-950 text-white font-bold text-center border-r border-emerald-800 min-w-[80px]"
@@ -847,7 +897,7 @@ export const PengangkutanView: React.FC<Props> = ({
               <tbody className="divide-y divide-slate-200 font-mono">
                 {filteredList.length === 0 ? (
                   <tr>
-                    <td colSpan={17} className="px-4 py-12 text-center text-slate-400 font-sans">
+                    <td colSpan={showZonaColumn ? 18 : 17} className="px-4 py-12 text-center text-slate-400 font-sans">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Truck className="w-8 h-8 text-slate-300" />
                         <p className="text-sm font-medium">Belum ada catatan ritase sampah untuk periode ini.</p>
@@ -900,19 +950,30 @@ export const PengangkutanView: React.FC<Props> = ({
                           </button>
                         </td>
                         <td className="px-4 py-2.5 font-sans font-medium text-slate-900 border-r border-slate-200 whitespace-nowrap">
-                          {item.hariTanggalLabel || item.tanggal}
+                          <div>{item.hariTanggalLabel || item.tanggal}</div>
+                          {activeOPS.id === 'all' && (
+                            <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                              {resolveOpsLabel(item.opsId)}
+                            </span>
+                          )}
                         </td>
-                        <td className="px-3 py-2.5 text-center font-sans font-bold border-r border-slate-200">
-                          <span className={`px-2 py-0.5 rounded-full text-2xs ${
-                            item.zona === 'Zona 1'
-                              ? 'bg-blue-100 text-blue-800 border border-blue-200'
-                              : item.zona === 'Zona 2'
-                              ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                              : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                          }`}>
-                            {item.zona || 'Zona 1'}
-                          </span>
-                        </td>
+                        {showZonaColumn && (
+                          <td className="px-3 py-2.5 text-center font-sans font-bold border-r border-slate-200">
+                            {item.zona ? (
+                              <span className={`px-2 py-0.5 rounded-full text-2xs ${
+                                item.zona === 'Zona 1'
+                                  ? 'bg-blue-100 text-blue-800 border border-blue-200'
+                                  : item.zona === 'Zona 2'
+                                  ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                  : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                              }`}>
+                                {item.zona}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 text-2xs font-normal">-</span>
+                            )}
+                          </td>
+                        )}
                         <td className="px-3 py-2.5 text-center font-bold text-slate-800 border-r border-slate-200">
                           {item.pelangganTerlayani || 0}
                         </td>
@@ -992,7 +1053,7 @@ export const PengangkutanView: React.FC<Props> = ({
               {filteredList.length > 0 && (
                 <tfoot className="bg-emerald-950 text-white font-mono font-bold border-t-2 border-emerald-800">
                   <tr>
-                    <td colSpan={3} className="px-4 py-3 font-sans">
+                    <td colSpan={showZonaColumn ? 3 : 2} className="px-4 py-3 font-sans">
                       TOTAL ({filteredList.length} RITASE)
                     </td>
                     <td className="px-3 py-3 text-center font-sans text-emerald-200">
@@ -1187,21 +1248,30 @@ export const PengangkutanView: React.FC<Props> = ({
                           </button>
                         </td>
                         <td className="px-4 py-2.5 font-sans font-medium text-slate-900 border-r border-slate-200 whitespace-nowrap">
-                          {item.hariTanggalLabel || item.tanggal}
+                          <div>{item.hariTanggalLabel || item.tanggal}</div>
+                          {activeOPS.id === 'all' && (
+                            <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                              {resolveOpsLabel(item.opsId)}
+                            </span>
+                          )}
                         </td>
                         <td className="px-3 py-2.5 text-center font-bold text-slate-800 border-r border-slate-200">
                           {item.pelangganTerlayani || 0}
                         </td>
                         <td className="px-3 py-2.5 text-center border-r border-slate-200 text-slate-600">
-                          {item.panjangBakCm || 190}
+                          {item.metodeUkur === 'karung' ? '-' : (item.panjangBakCm || 190)}
                         </td>
                         <td className="px-3 py-2.5 text-center border-r border-slate-200 text-slate-600">
-                          {item.lebarBakCm || 120}
+                          {item.metodeUkur === 'karung' ? '-' : (item.lebarBakCm || 120)}
                         </td>
 
-                        {/* Organik (Mendukung Dimensi Bak cm maupun Timbang Langsung OPS Mahu) */}
+                        {/* Organik (Mendukung Dimensi Bak cm, Metode Karung, maupun Timbang Langsung OPS Mahu) */}
                         <td className="px-2 py-2 text-center text-emerald-900 bg-emerald-50/30 border-r border-slate-200">
-                          {isOrgTimbang ? (
+                          {item.metodeUkur === 'karung' ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-200/80 text-emerald-950 font-bold text-[10px]">
+                              {item.karungCampur ? `${item.karungCampur} Cmp + ${item.karungOrganik || 0} Org` : `${item.karungOrganik || 0} Krg`}
+                            </span>
+                          ) : isOrgTimbang ? (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-200/80 text-emerald-950 font-bold text-[10px]">
                               Timbang
                             </span>
@@ -1210,7 +1280,11 @@ export const PengangkutanView: React.FC<Props> = ({
                           )}
                         </td>
                         <td className="px-2 py-2 text-center text-slate-500 text-2xs bg-emerald-50/30 border-r border-slate-200">
-                          {isOrgTimbang ? 'Langsung' : (item.densitasOrganik || 320)}
+                          {item.metodeUkur === 'karung'
+                            ? `${item.beratRataKarungOrganik || 15} kg/krg`
+                            : isOrgTimbang
+                            ? 'Langsung'
+                            : (item.densitasOrganik || 320)}
                         </td>
                         <td className="px-2 py-2 text-right text-emerald-950 bg-emerald-50/50 border-r border-slate-200">
                           {formatNumberID(item.volumeOrganikM3 || 0, 2)}
@@ -1219,9 +1293,13 @@ export const PengangkutanView: React.FC<Props> = ({
                           {formatNumberID(item.beratOrganikKg || 0, 1)}
                         </td>
 
-                        {/* Anorganik (Mendukung Dimensi Bak cm, Jumlah Karung OPS Ouw, maupun Timbang Langsung OPS Mahu) */}
+                        {/* Anorganik (Mendukung Dimensi Bak cm, Jumlah Karung OPS Ouw/Rhun, maupun Timbang Langsung OPS Mahu) */}
                         <td className="px-2 py-2 text-center text-amber-900 bg-yellow-50/30 border-r border-slate-200">
-                          {isAnorgKarung ? (
+                          {item.metodeUkur === 'karung' ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-950 font-bold text-[10px]">
+                              {item.karungAnorganik || 0} Krg
+                            </span>
+                          ) : isAnorgKarung ? (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-950 font-bold text-[10px]">
                               {item.karungAnorganik || 0} Krg
                             </span>
@@ -1234,7 +1312,7 @@ export const PengangkutanView: React.FC<Props> = ({
                           )}
                         </td>
                         <td className="px-2 py-2 text-center text-slate-500 text-2xs bg-yellow-50/30 border-r border-slate-200">
-                          {isAnorgKarung
+                          {item.metodeUkur === 'karung' || isAnorgKarung
                             ? `${item.beratRataKarungAnorganik || 12} kg/krg`
                             : isAnorgTimbang
                             ? 'Langsung'

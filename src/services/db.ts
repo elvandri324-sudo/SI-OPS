@@ -446,7 +446,7 @@ class LocalDB {
       opsKode.includes('MH') ||
       opsWilayah.includes('mahu');
 
-    if (!isRhun && (isOuw || isMahu)) {
+    if (!isRhun && ops) {
       delete clean.zona;
     }
     if (isMahu) {
@@ -464,6 +464,28 @@ class LocalDB {
       delete clean.unit;
     }
     return clean;
+  }
+
+  private sanitizePengangkutanRegion(item: TransaksiPengangkutan): TransaksiPengangkutan {
+    if (!item || !item.zona) return item;
+    if (!item.opsId || item.opsId === 'all' || item.opsId === 'cleanup-mandiri') return item;
+    const ops = this.state?.opsList?.find(o => o.id === item.opsId);
+    const idLower = String(item.opsId || '').toLowerCase();
+    const opsNama = String(ops?.nama || '').toLowerCase();
+    const opsKode = String(ops?.kode || '').toUpperCase();
+    const opsWilayah = String(ops?.wilayah || '').toLowerCase();
+    const isRhun =
+      item.opsId === 'ops-pulau-rhun' ||
+      idLower.includes('rhun') ||
+      opsNama.includes('rhun') ||
+      opsWilayah.includes('rhun') ||
+      opsKode.includes('PR');
+    if (!isRhun && (ops || idLower.includes('tanah-rata') || idLower.includes('ouw') || idLower.includes('mahu') || idLower.includes('mh') || idLower.includes('mekar-asri'))) {
+      const clean: TransaksiPengangkutan = { ...item };
+      delete clean.zona;
+      return clean;
+    }
+    return item;
   }
 
   public getPelangganList(opsId?: string): Pelanggan[] {
@@ -1136,7 +1158,7 @@ class LocalDB {
 
   // --- Transaksi Pengangkutan Management ---
   public getPengangkutanList(opsId?: string): TransaksiPengangkutan[] {
-    let list = this.state.pengangkutanList || [];
+    let list = (this.state.pengangkutanList || []).map(p => this.sanitizePengangkutanRegion(p));
     if (opsId && opsId !== 'all') {
       list = list.filter(p => p && p.opsId === opsId);
     }
@@ -1145,7 +1167,8 @@ class LocalDB {
     );
   }
 
-  public savePengangkutan(item: TransaksiPengangkutan) {
+  public savePengangkutan(rawItem: TransaksiPengangkutan) {
+    const item = this.sanitizePengangkutanRegion({ ...rawItem });
     if (item.sumberSampah === 'Clean-up Pantai') {
       const daur = Number(item.beratDaurUlangKg || 0);
       const plast = Number(item.beratPlastikKg || 0);
@@ -1474,22 +1497,24 @@ class LocalDB {
       } else if (key === 'pengangkutanList') {
         this.state.pengangkutanList = items
           .filter(Boolean)
-          .map((p: any) => ({
-            ...p,
-            id: String(p.id || ''),
-            opsId: String(p.opsId || ''),
-            tanggal: coerceDateString(p.tanggal),
-            pelangganTerlayani: Number(p.pelangganTerlayani) || 0,
-            volumeOrganikM3: Number(p.volumeOrganikM3) || 0,
-            beratOrganikKg: Number(p.beratOrganikKg) || 0,
-            volumeAnorganikM3: Number(p.volumeAnorganikM3) || 0,
-            beratAnorganikKg: Number(p.beratAnorganikKg) || 0,
-            beratCampurKg: p.beratCampurKg !== undefined ? Number(p.beratCampurKg) || 0 : undefined,
-            beratDaurUlangKg: p.beratDaurUlangKg !== undefined ? Number(p.beratDaurUlangKg) || 0 : undefined,
-            beratPlastikKg: p.beratPlastikKg !== undefined ? Number(p.beratPlastikKg) || 0 : undefined,
-            beratResiduKg: p.beratResiduKg !== undefined ? Number(p.beratResiduKg) || 0 : undefined,
-            jumlahRelawan: p.jumlahRelawan !== undefined ? Number(p.jumlahRelawan) || 0 : undefined,
-          }));
+          .map((p: any) =>
+            this.sanitizePengangkutanRegion({
+              ...p,
+              id: String(p.id || ''),
+              opsId: String(p.opsId || ''),
+              tanggal: coerceDateString(p.tanggal),
+              pelangganTerlayani: Number(p.pelangganTerlayani) || 0,
+              volumeOrganikM3: Number(p.volumeOrganikM3) || 0,
+              beratOrganikKg: Number(p.beratOrganikKg) || 0,
+              volumeAnorganikM3: Number(p.volumeAnorganikM3) || 0,
+              beratAnorganikKg: Number(p.beratAnorganikKg) || 0,
+              beratCampurKg: p.beratCampurKg !== undefined ? Number(p.beratCampurKg) || 0 : undefined,
+              beratDaurUlangKg: p.beratDaurUlangKg !== undefined ? Number(p.beratDaurUlangKg) || 0 : undefined,
+              beratPlastikKg: p.beratPlastikKg !== undefined ? Number(p.beratPlastikKg) || 0 : undefined,
+              beratResiduKg: p.beratResiduKg !== undefined ? Number(p.beratResiduKg) || 0 : undefined,
+              jumlahRelawan: p.jumlahRelawan !== undefined ? Number(p.jumlahRelawan) || 0 : undefined,
+            })
+          );
       } else if (key === 'pelangganList') {
         this.state.pelangganList = items
           .filter(Boolean)

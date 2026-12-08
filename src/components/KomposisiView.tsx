@@ -104,10 +104,10 @@ export const KomposisiView: React.FC<Props> = ({
       const totalServed = hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0);
 
       const isRhun =
+        String(activeOPS.id || '') === 'ops-pulau-rhun' ||
         String(activeOPS.nama || '').toLowerCase().includes('rhun') ||
         String(activeOPS.kode || '').toUpperCase().includes('PR') ||
-        String(activeOPS.wilayah || '').toLowerCase().includes('rhun') ||
-        activeOPS.metodeUkurDefault === 'karung';
+        String(activeOPS.wilayah || '').toLowerCase().includes('rhun');
 
       const z1Hauls = hauls.filter(it => it.zona === 'Zona 1');
       const z2Hauls = hauls.filter(it => it.zona === 'Zona 2');

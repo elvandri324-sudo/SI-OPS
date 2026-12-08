@@ -69,10 +69,10 @@ export interface OpsServedSummary {
 export function isRhunOPSProfile(ops?: OPSProfile | null): boolean {
   if (!ops) return false;
   return (
+    ops.id === 'ops-pulau-rhun' ||
     (ops.nama || '').toLowerCase().includes('rhun') ||
     (ops.kode || '').toUpperCase().includes('PR') ||
-    (ops.wilayah || '').toLowerCase().includes('rhun') ||
-    ops.metodeUkurDefault === 'karung'
+    (ops.wilayah || '').toLowerCase().includes('rhun')
   );
 }
 
