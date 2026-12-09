@@ -604,21 +604,19 @@ export function getDefaultDensitasOPS(
   return { organik, anorganik };
 }
 
-const getPelangganRegionRank = (val?: string): { empty: boolean; num: number; str: string } => {
-  const s = String(val ?? '').trim();
-  if (!s || s === '-') {
-    return { empty: true, num: Number.MAX_SAFE_INTEGER, str: '' };
-  }
-  const match = s.match(/\d+/);
-  if (match) {
-    return { empty: false, num: parseInt(match[0], 10), str: s.toLowerCase() };
-  }
-  return { empty: false, num: Number.MAX_SAFE_INTEGER - 1, str: s.toLowerCase() };
+const compareRegionAZ = (valA?: string, valB?: string): number => {
+  const sA = String(valA ?? '').trim();
+  const sB = String(valB ?? '').trim();
+  const emptyA = !sA || sA === '-';
+  const emptyB = !sB || sB === '-';
+  if (emptyA !== emptyB) return emptyA ? 1 : -1;
+  if (emptyA && emptyB) return 0;
+  return sA.localeCompare(sB, 'id', { numeric: true, sensitivity: 'base' });
 };
 
 export function comparePelangganByRT(
-  a: { rt?: string; sektor?: string; unit?: string; nama?: string; no?: number; opsId?: string },
-  b: { rt?: string; sektor?: string; unit?: string; nama?: string; no?: number; opsId?: string },
+  a: { zona?: string; rt?: string; sektor?: string; unit?: string; nama?: string; no?: number; opsId?: string },
+  b: { zona?: string; rt?: string; sektor?: string; unit?: string; nama?: string; no?: number; opsId?: string },
   opsOrderMap?: Map<string, number>
 ): number {
   if (opsOrderMap) {
@@ -627,32 +625,17 @@ export function comparePelangganByRT(
     if (opsA !== opsB) return opsA - opsB;
   }
 
-  const rtA = getPelangganRegionRank(a.rt);
-  const rtB = getPelangganRegionRank(b.rt);
-  if (rtA.empty !== rtB.empty) return rtA.empty ? 1 : -1;
-  if (rtA.num !== rtB.num) return rtA.num - rtB.num;
-  if (rtA.str !== rtB.str) {
-    const cmpRt = rtA.str.localeCompare(rtB.str, 'id', { numeric: true, sensitivity: 'base' });
-    if (cmpRt !== 0) return cmpRt;
-  }
+  const cmpZona = compareRegionAZ(a.zona, b.zona);
+  if (cmpZona !== 0) return cmpZona;
 
-  const sekA = getPelangganRegionRank(a.sektor);
-  const sekB = getPelangganRegionRank(b.sektor);
-  if (sekA.empty !== sekB.empty) return sekA.empty ? 1 : -1;
-  if (sekA.num !== sekB.num) return sekA.num - sekB.num;
-  if (sekA.str !== sekB.str) {
-    const cmpSek = sekA.str.localeCompare(sekB.str, 'id', { numeric: true, sensitivity: 'base' });
-    if (cmpSek !== 0) return cmpSek;
-  }
+  const cmpRt = compareRegionAZ(a.rt, b.rt);
+  if (cmpRt !== 0) return cmpRt;
 
-  const unitA = getPelangganRegionRank(a.unit);
-  const unitB = getPelangganRegionRank(b.unit);
-  if (unitA.empty !== unitB.empty) return unitA.empty ? 1 : -1;
-  if (unitA.num !== unitB.num) return unitA.num - unitB.num;
-  if (unitA.str !== unitB.str) {
-    const cmpUnit = unitA.str.localeCompare(unitB.str, 'id', { numeric: true, sensitivity: 'base' });
-    if (cmpUnit !== 0) return cmpUnit;
-  }
+  const cmpSek = compareRegionAZ(a.sektor, b.sektor);
+  if (cmpSek !== 0) return cmpSek;
+
+  const cmpUnit = compareRegionAZ(a.unit, b.unit);
+  if (cmpUnit !== 0) return cmpUnit;
 
   const namaA = String(a.nama || '').trim();
   const namaB = String(b.nama || '').trim();

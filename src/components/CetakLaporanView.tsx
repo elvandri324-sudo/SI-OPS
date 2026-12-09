@@ -19,6 +19,7 @@ import {
   isPelangganTargetDiBulan,
   hitungTargetTagihanPelangganSetahun,
   hitungBulanTargetPelangganSetahun,
+  comparePelangganByRT,
 } from '../utils/format';
 import { downloadPDF, extractVillageName } from '../utils/pdfExport';
 import {
@@ -92,7 +93,9 @@ export const CetakLaporanView: React.FC<Props> = ({
 
   // Customers relevant to active OPS
   const relevantPelanggan = useMemo(() => {
-    return (pelangganList || []).filter(p => p && (activeOPS.id === 'all' || p.opsId === activeOPS.id));
+    return (pelangganList || [])
+      .filter(p => p && (activeOPS.id === 'all' || p.opsId === activeOPS.id))
+      .sort((a, b) => comparePelangganByRT(a, b));
   }, [pelangganList, activeOPS.id]);
 
   const activePelanggan = useMemo(() => {
