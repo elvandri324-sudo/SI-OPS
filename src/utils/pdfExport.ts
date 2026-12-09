@@ -265,8 +265,10 @@ export function downloadPDF(options: ExportPDFOptions): void {
     }
 
     const colCount = headers.length;
-    const tableFontSize = colCount > 14 ? 6.2 : colCount > 10 ? 7.2 : 8.5;
-    const cellPadding = colCount > 14 ? 1.4 : colCount > 10 ? 1.8 : 2.3;
+    const tableFontSize =
+      colCount > 17 ? 5.8 : colCount > 14 ? 6.2 : colCount > 10 ? 7.2 : 8.5;
+    const cellPadding =
+      colCount > 17 ? 1.2 : colCount > 14 ? 1.4 : colCount > 10 ? 1.8 : 2.3;
 
     const isMainTableLast = extraTables.length === 0;
     const lockedColStyles: Record<number, { cellWidth: number }> | undefined =

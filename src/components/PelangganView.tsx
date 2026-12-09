@@ -513,21 +513,35 @@ export const PelangganView: React.FC<Props> = ({
         rows,
       });
     } else {
-      // Export Matriks Pembayaran Iuran sesuai rentang bulan mulai - sampai bulan (Portrait, 8 kolom ringkas)
+      // Export Matriks Pembayaran Iuran: jika > 1 bulan gunakan Landscape dengan rincian 1 kolom per bulan; jika 1 bulan gunakan Portrait 8 kolom ringkas
       const yearToUse = period.year;
       const monthNumbers = Array.from(
         { length: period.endMonth - period.startMonth + 1 },
         (_, i) => period.startMonth + i
       );
       const isFullYearRange = period.startMonth === 1 && period.endMonth === 12;
+      const isMultiMonth = monthNumbers.length > 1;
+
+      const regionalHeaders = isMultiMonth
+        ? [
+            ...(hasRhun && !isOuwActive ? ['Zona'] : []),
+            ...(hasSektor ? ['Sektor'] : []),
+            ...(hasUnit ? ['Unit'] : []),
+            ...(!isOuwActive ? ['RT'] : []),
+          ]
+        : ['Sektor', 'RT'];
+
+      const monthHeaders = isMultiMonth
+        ? monthNumbers.map(mNum => MONTH_SHORT_ID[mNum - 1])
+        : [];
 
       const headers = [
         'No',
         'Nama Pelanggan',
         'Status',
-        'Sektor',
-        'RT',
+        ...regionalHeaders,
         'Tarif',
+        ...monthHeaders,
         'Total Bayar',
         isFullYearRange ? 'Jumlah Tunggakan' : 'Tunggakan',
       ];
@@ -556,6 +570,14 @@ export const PelangganView: React.FC<Props> = ({
       let payingAllCount = 0;
 
       const rows = filteredPelanggan.map((p, idx) => {
+        const monthCells = isMultiMonth
+          ? monthNumbers.map(mNum => {
+              const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
+              const amt = byr?.jumlah || 0;
+              return amt > 0 ? formatNumberID(amt, 0) : '-';
+            })
+          : [];
+
         const rowPaid = monthNumbers.reduce((s, mNum) => {
           const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
           return s + (byr?.jumlah || 0);
@@ -626,13 +648,22 @@ export const PelangganView: React.FC<Props> = ({
 
         grandTotalTunggakan += rowTunggakan;
 
+        const regionalValues = isMultiMonth
+          ? [
+              ...(hasRhun && !isOuwActive ? [p.zona || '-'] : []),
+              ...(hasSektor ? [p.sektor || '-'] : []),
+              ...(hasUnit ? [p.unit || '-'] : []),
+              ...(!isOuwActive ? [p.rt || '-'] : []),
+            ]
+          : [p.sektor || p.unit || p.zona || '-', p.rt || '-'];
+
         return [
           idx + 1,
           p.nama,
           p.status,
-          p.sektor || p.unit || p.zona || '-',
-          p.rt || '-',
-          formatRupiah(p.tarifPerBulan, false),
+          ...regionalValues,
+          isMultiMonth ? formatNumberID(p.tarifPerBulan, 0) : formatRupiah(p.tarifPerBulan, false),
+          ...monthCells,
           formatRupiah(rowPaid, false),
           tunggakanLabel,
         ];
@@ -642,38 +673,73 @@ export const PelangganView: React.FC<Props> = ({
       const numeratorPelanggan = targetPelangganCount > 0 ? payingTargetCount : payingAllCount;
       const pelangganBayarPct = denominatorPelanggan > 0 ? (numeratorPelanggan / denominatorPelanggan) * 100 : 0;
 
-      const footRows: (string | number)[][] = [
-        ['', 'TOTAL REALISASI', '', '', '', '', formatRupiah(grandTotalRealisasi, false), ''],
-        [
-          '',
-          isFullYearRange ? 'TARGET TAGIHAN SETAHUN' : 'TARGET TAGIHAN PERIODE',
-          '',
-          '',
-          '',
-          '',
-          formatRupiah(grandTotalTarget, false),
-          '',
-        ],
-        ['', 'TOTAL TUNGGAKAN', '', '', '', '', '', formatRupiah(grandTotalTunggakan, false)],
-        ['', '% CAPAIAN REALISASI (UANG / TARGET)', '', '', '', '', `${formatNumberID(grandTotalPct, 1)}%`, ''],
-        [
-          '',
-          '% CAPAIAN REALISASI (PELANGGAN BAYAR)',
-          '',
-          '',
-          '',
-          '',
-          `${formatNumberID(pelangganBayarPct, 1)}%`,
-          `${numeratorPelanggan} / ${denominatorPelanggan} KK`,
-        ],
+      const buildFootRow = (
+        label: string,
+        monthVals: (string | number)[],
+        totalBayarVal: string | number,
+        tunggakanVal: string | number
+      ): (string | number)[] => [
+        '',
+        label,
+        '',
+        ...regionalHeaders.map(() => ''),
+        '',
+        ...monthVals,
+        totalBayarVal,
+        tunggakanVal,
       ];
+
+      const footRows: (string | number)[][] = [
+        buildFootRow(
+          'TOTAL REALISASI',
+          isMultiMonth ? monthlyTotals.map(v => formatNumberID(v, 0)) : [],
+          formatRupiah(grandTotalRealisasi, false),
+          ''
+        ),
+        buildFootRow(
+          isFullYearRange ? 'TARGET TAGIHAN SETAHUN' : 'TARGET TAGIHAN PERIODE',
+          isMultiMonth ? monthlyTargets.map(v => formatNumberID(v, 0)) : [],
+          formatRupiah(grandTotalTarget, false),
+          ''
+        ),
+        buildFootRow(
+          'TOTAL TUNGGAKAN',
+          isMultiMonth ? monthNumbers.map(() => '') : [],
+          '',
+          formatRupiah(grandTotalTunggakan, false)
+        ),
+        buildFootRow(
+          '% CAPAIAN REALISASI (UANG / TARGET)',
+          isMultiMonth
+            ? monthNumbers.map((_, i) =>
+                monthlyTargets[i] > 0
+                  ? `${formatNumberID((monthlyTotals[i] / monthlyTargets[i]) * 100, 1)}%`
+                  : '-'
+              )
+            : [],
+          `${formatNumberID(grandTotalPct, 1)}%`,
+          ''
+        ),
+        buildFootRow(
+          '% CAPAIAN REALISASI (PELANGGAN BAYAR)',
+          isMultiMonth ? monthNumbers.map(() => '') : [],
+          `${formatNumberID(pelangganBayarPct, 1)}%`,
+          `${numeratorPelanggan} / ${denominatorPelanggan} KK`
+        ),
+      ];
+
+      const footerNotes = isMultiMonth
+        ? [
+            `Keterangan: Nominal tarif & rincian per bulan (${MONTH_SHORT_ID[period.startMonth - 1]}–${MONTH_SHORT_ID[period.endMonth - 1]}) dinyatakan dalam Rupiah (Rp). Tanda "-" menandakan belum ada pembayaran pada bulan tersebut.`,
+          ]
+        : undefined;
 
       downloadPDF({
         filename: `Matriks_Pembayaran_Iuran_${activeOPS.kode}_${period.fileSuffix}.pdf`,
         title: `LAPORAN PEMBAYARAN IURAN WARGA (${period.periodLabel.toUpperCase()})`,
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${period.periodLabel}`,
         opsName: activeOPS.nama,
-        orientation: 'portrait',
+        orientation: isMultiMonth ? 'landscape' : 'portrait',
         summaryItems: [
           { label: `Total Realisasi (${period.periodLabel})`, value: formatRupiah(grandTotalRealisasi, false) },
           { label: isFullYearRange ? 'Target Tagihan Setahun' : 'Target Tagihan Periode', value: formatRupiah(grandTotalTarget, false) },
@@ -686,6 +752,7 @@ export const PelangganView: React.FC<Props> = ({
         headers,
         rows,
         footRows,
+        footerNotes,
       });
     }
   };
