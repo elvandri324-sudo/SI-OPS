@@ -174,9 +174,9 @@ export function downloadPDF(options: ExportPDFOptions): void {
     if (!footerNotes || footerNotes.length === 0) {
       return { lines: [] as string[], topGap: 0, boxHeight: 0, totalHeight: 0 };
     }
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
-    const maxNoteW = pageWidth - marginX * 2 - 8;
+    const maxNoteW = pageWidth - marginX * 2 - 10;
     const lines: string[] = [];
     footerNotes.forEach(note => {
       if (note && note.trim()) {
