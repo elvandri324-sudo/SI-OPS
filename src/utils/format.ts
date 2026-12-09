@@ -645,3 +645,122 @@ export function comparePelangganByRT(
   return (Number(a.no) || 0) - (Number(b.no) || 0);
 }
 
+/**
+ * Menghitung berat murni per kategori (Campur, Organik, Anorganik) untuk metode karung:
+ * Setiap jenis dihitung langsung dari jumlah karung × berat per karung sesuai jenisnya.
+ * Jika jumlah karung = 0, maka beratnya = 0.
+ */
+export function getKarungWeights(
+  item: {
+    opsId?: string;
+    karungCampur?: number;
+    beratRataKarungCampur?: number;
+    karungOrganik?: number;
+    beratRataKarungOrganik?: number;
+    karungAnorganik?: number;
+    beratRataKarungAnorganik?: number;
+    totalKarung?: number;
+  },
+  opsHint?: { id?: string; nama?: string; kode?: string; wilayah?: string } | null
+) {
+  const idLower = String(item?.opsId || opsHint?.id || '').toLowerCase();
+  const namaLower = String(opsHint?.nama || '').toLowerCase();
+  const kodeUpper = String(opsHint?.kode || '').toUpperCase();
+  const isRhun =
+    idLower === 'ops-pulau-rhun' ||
+    idLower.includes('rhun') ||
+    namaLower.includes('rhun') ||
+    kodeUpper.includes('PR');
+  const isOuw =
+    idLower === 'ops-ouw' ||
+    idLower.includes('ouw') ||
+    namaLower.includes('ouw') ||
+    kodeUpper.includes('OUW') ||
+    kodeUpper.includes('OW');
+
+  const kCmp = Math.max(0, Number(item.karungCampur) || 0);
+  const rCmp = Math.max(0.1, Number(item.beratRataKarungCampur) || 20);
+  const bCmp = Number((kCmp * rCmp).toFixed(1));
+
+  const kOrg = Math.max(0, Number(item.karungOrganik) || 0);
+  const rOrg = Math.max(0.1, Number(item.beratRataKarungOrganik) || (isRhun ? 15 : 25));
+  const bOrg = Number((kOrg * rOrg).toFixed(1));
+
+  const kAnorg = Math.max(0, Number(item.karungAnorganik) || 0);
+  const rAnorg = Math.max(0.1, Number(item.beratRataKarungAnorganik) || (isOuw ? 3.4 : 12));
+  const bAnorg = Number((kAnorg * rAnorg).toFixed(1));
+
+  const totalKarung = Number((kCmp + kOrg + kAnorg).toFixed(2));
+  const totalBerat = Number((bCmp + bOrg + bAnorg).toFixed(1));
+
+  return {
+    kCmp,
+    rCmp,
+    bCmp,
+    kOrg,
+    rOrg,
+    bOrg,
+    kAnorg,
+    rAnorg,
+    bAnorg,
+    totalKarung,
+    totalBerat,
+  };
+}
+
+/**
+ * Mengembalikan rincian berat (campur, organik, anorganik, total) dalam satuan kg
+ * secara konsisten untuk seluruh metode ukur (Karung, Bak, Timbang Langsung, Clean-up Pantai).
+ */
+export function getPengangkutanWeightsKg(item: {
+  opsId?: string;
+  sumberSampah?: string;
+  metodeUkur?: string;
+  karungCampur?: number;
+  beratRataKarungCampur?: number;
+  beratCampurKg?: number;
+  karungOrganik?: number;
+  beratRataKarungOrganik?: number;
+  beratOrganikKg?: number;
+  karungAnorganik?: number;
+  beratRataKarungAnorganik?: number;
+  beratAnorganikKg?: number;
+  totalKarung?: number;
+  beratDaurUlangKg?: number;
+  beratPlastikKg?: number;
+  beratResiduKg?: number;
+}) {
+  if (item.sumberSampah === 'Clean-up Pantai') {
+    const org = Number(item.beratOrganikKg) || Number(item.beratResiduKg) || 0;
+    const anorg =
+      Number(item.beratAnorganikKg) ||
+      (Number(item.beratDaurUlangKg) || 0) + (Number(item.beratPlastikKg) || 0);
+    return {
+      campurKg: 0,
+      organikKg: Number(org.toFixed(1)),
+      anorganikKg: Number(anorg.toFixed(1)),
+      totalKg: Number((org + anorg).toFixed(1)),
+    };
+  }
+
+  if (item.metodeUkur === 'karung') {
+    const kw = getKarungWeights(item);
+    return {
+      campurKg: kw.bCmp,
+      organikKg: kw.bOrg,
+      anorganikKg: kw.bAnorg,
+      totalKg: kw.totalBerat,
+    };
+  }
+
+  const org = Number(item.beratOrganikKg) || 0;
+  const anorg = Number(item.beratAnorganikKg) || 0;
+  return {
+    campurKg: 0,
+    organikKg: Number(org.toFixed(1)),
+    anorganikKg: Number(anorg.toFixed(1)),
+    totalKg: Number((org + anorg).toFixed(1)),
+  };
+}
+
+

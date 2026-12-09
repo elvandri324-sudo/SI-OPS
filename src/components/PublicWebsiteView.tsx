@@ -42,6 +42,7 @@ import {
   formatNumberID,
   isPelangganTargetDiBulan,
   getTarifPelangganBulan,
+  getPengangkutanWeightsKg,
 } from '../utils/format';
 import { GrafikTrenPelanggan } from './GrafikTrenPelanggan';
 import {
@@ -196,10 +197,10 @@ export const PublicWebsiteView: React.FC<Props> = ({
 
     // Waste hauled in selectedYear
     const yearHauls = filteredPengangkutan.filter(p => String(p?.tanggal || '').startsWith(String(selectedYear)));
-    const totalBeratKg = yearHauls.reduce((s, it) => {
-      const orgAnorg = (Number(it.beratOrganikKg) || 0) + (Number(it.beratAnorganikKg) || 0);
-      return s + (orgAnorg > 0 ? orgAnorg : Number(it.beratCampurKg) || 0);
-    }, 0);
+    const totalBeratKg = yearHauls.reduce(
+      (s, it) => s + getPengangkutanWeightsKg(it).totalKg,
+      0
+    );
     const totalVolumeM3 = yearHauls.reduce(
       (s, it) => s + (Number(it.volumeOrganikM3) || 0) + (Number(it.volumeAnorganikM3) || 0),
       0

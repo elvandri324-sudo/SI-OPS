@@ -16,7 +16,7 @@ import {
 } from 'recharts';
 import { BtnCopyGrafik } from './BtnCopyGrafik';
 import { TransaksiPengangkutan, OPSProfile } from '../types/ops';
-import { formatNumberID, MONTH_NAMES_ID, MONTH_SHORT_ID, downloadCSV } from '../utils/format';
+import { formatNumberID, MONTH_NAMES_ID, MONTH_SHORT_ID, downloadCSV, getPengangkutanWeightsKg } from '../utils/format';
 import { downloadPDF } from '../utils/pdfExport';
 import {
   TrendingUp,
@@ -71,6 +71,7 @@ export const GrafikTrenSampah: React.FC<Props> = ({
       let volAnorg = 0;
       let beratOrg = 0;
       let beratAnorg = 0;
+      let beratCmp = 0;
       let cleanDaur = 0;
       let cleanPlastik = 0;
       let cleanResidu = 0;
@@ -91,16 +92,18 @@ export const GrafikTrenSampah: React.FC<Props> = ({
           beratAnorg += Number(it.beratAnorganikKg) || daur + plastik;
           totalPelanggan += Number(it.jumlahRelawan) || Number(it.pelangganTerlayani) || 0;
         } else {
+          const w = getPengangkutanWeightsKg(it);
           volOrg += Number(it.volumeOrganikM3) || 0;
           volAnorg += Number(it.volumeAnorganikM3) || 0;
-          beratOrg += Number(it.beratOrganikKg) || 0;
-          beratAnorg += Number(it.beratAnorganikKg) || 0;
+          beratOrg += w.organikKg;
+          beratAnorg += w.anorganikKg;
+          beratCmp += w.campurKg;
           totalPelanggan += Number(it.pelangganTerlayani) || 0;
         }
       });
 
       const totalVol = volOrg + volAnorg;
-      const totalBerat = beratOrg + beratAnorg;
+      const totalBerat = beratOrg + beratAnorg + beratCmp;
 
       return {
         bulan: MONTH_SHORT_ID[idx],

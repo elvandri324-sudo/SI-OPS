@@ -32,6 +32,7 @@ import {
   syncMahuOpsIdsFromList,
   coerceDateString,
   comparePelangganByRT,
+  getKarungWeights,
 } from '../utils/format';
 
 const DB_KEY = 'si_ops_local_database_v1';
@@ -468,25 +469,48 @@ class LocalDB {
   }
 
   private sanitizePengangkutanRegion(item: TransaksiPengangkutan): TransaksiPengangkutan {
-    if (!item || !item.zona) return item;
-    if (!item.opsId || item.opsId === 'all' || item.opsId === 'cleanup-mandiri') return item;
-    const ops = this.state?.opsList?.find(o => o.id === item.opsId);
-    const idLower = String(item.opsId || '').toLowerCase();
+    if (!item) return item;
+    let result: TransaksiPengangkutan = item;
+
+    if (result.sumberSampah !== 'Clean-up Pantai' && result.metodeUkur === 'karung') {
+      const opsHint = this.state?.opsList?.find(o => o.id === result.opsId);
+      const kw = getKarungWeights(result, opsHint);
+      result = {
+        ...result,
+        karungCampur: kw.kCmp,
+        beratRataKarungCampur: kw.rCmp,
+        beratCampurKg: kw.bCmp,
+        karungOrganik: kw.kOrg,
+        beratRataKarungOrganik: kw.rOrg,
+        beratOrganikKg: kw.bOrg,
+        karungAnorganik: kw.kAnorg,
+        beratRataKarungAnorganik: kw.rAnorg,
+        beratAnorganikKg: kw.bAnorg,
+        totalKarung: kw.totalKarung,
+        volumeOrganikM3: Number((kw.bOrg / 320).toFixed(2)),
+        volumeAnorganikM3: Number((kw.bAnorg / 127).toFixed(2)),
+      };
+    }
+
+    if (!result.zona) return result;
+    if (!result.opsId || result.opsId === 'all' || result.opsId === 'cleanup-mandiri') return result;
+    const ops = this.state?.opsList?.find(o => o.id === result.opsId);
+    const idLower = String(result.opsId || '').toLowerCase();
     const opsNama = String(ops?.nama || '').toLowerCase();
     const opsKode = String(ops?.kode || '').toUpperCase();
     const opsWilayah = String(ops?.wilayah || '').toLowerCase();
     const isRhun =
-      item.opsId === 'ops-pulau-rhun' ||
+      result.opsId === 'ops-pulau-rhun' ||
       idLower.includes('rhun') ||
       opsNama.includes('rhun') ||
       opsWilayah.includes('rhun') ||
       opsKode.includes('PR');
     if (!isRhun && (ops || idLower.includes('tanah-rata') || idLower.includes('ouw') || idLower.includes('mahu') || idLower.includes('mh') || idLower.includes('mekar-asri'))) {
-      const clean: TransaksiPengangkutan = { ...item };
+      const clean: TransaksiPengangkutan = { ...result };
       delete clean.zona;
       return clean;
     }
-    return item;
+    return result;
   }
 
   public getPelangganList(opsId?: string): Pelanggan[] {
@@ -1217,21 +1241,16 @@ class LocalDB {
 
       item.karungOrganik = kOrg;
       item.beratRataKarungOrganik = rOrg;
+      item.beratOrganikKg = beratOrg;
 
       item.karungAnorganik = kAnorg;
       item.beratRataKarungAnorganik = rAnorg;
+      item.beratAnorganikKg = beratAnorg;
 
       item.totalKarung = Number((kCmp + kOrg + kAnorg).toFixed(2));
 
-      // Alokasi proporsi sampah campur (60% organik, 40% anorganik) agar komposisi tetap terpadu
-      const cmpKeOrg = Number((beratCmp * 0.60).toFixed(1));
-      const cmpKeAnorg = Number((beratCmp * 0.40).toFixed(1));
-
-      item.beratOrganikKg = Number((beratOrg + cmpKeOrg).toFixed(1));
-      item.beratAnorganikKg = Number((beratAnorg + cmpKeAnorg).toFixed(1));
-
-      item.volumeOrganikM3 = Number((item.beratOrganikKg / 320).toFixed(2));
-      item.volumeAnorganikM3 = Number((item.beratAnorganikKg / 127).toFixed(2));
+      item.volumeOrganikM3 = Number((beratOrg / 320).toFixed(2));
+      item.volumeAnorganikM3 = Number((beratAnorg / 127).toFixed(2));
       item.panjangBakCm = 0;
       item.lebarBakCm = 0;
       item.ketinggianOrganikCm = 0;

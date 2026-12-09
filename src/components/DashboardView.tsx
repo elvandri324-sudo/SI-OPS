@@ -15,6 +15,7 @@ import {
   MONTH_SHORT_ID,
   isPelangganTargetDiBulan,
   getTarifPelangganBulan,
+  getPengangkutanWeightsKg,
 } from '../utils/format';
 import {
   Users,
@@ -106,9 +107,10 @@ export const DashboardView: React.FC<Props> = ({
   const stoppedPelanggan = pelangganList.filter(p => p.status === 'Berhenti');
 
   // Total waste haul for selectedYear (khusus OPS)
-  const totalOrganikKg = yearPengangkutan.reduce((sum, item) => sum + (Number(item.beratOrganikKg) || 0), 0);
-  const totalAnorganikKg = yearPengangkutan.reduce((sum, item) => sum + (Number(item.beratAnorganikKg) || 0), 0);
-  const totalSampahKg = totalOrganikKg + totalAnorganikKg;
+  const totalOrganikKg = yearPengangkutan.reduce((sum, item) => sum + getPengangkutanWeightsKg(item).organikKg, 0);
+  const totalAnorganikKg = yearPengangkutan.reduce((sum, item) => sum + getPengangkutanWeightsKg(item).anorganikKg, 0);
+  const totalCampurKg = yearPengangkutan.reduce((sum, item) => sum + getPengangkutanWeightsKg(item).campurKg, 0);
+  const totalSampahKg = yearPengangkutan.reduce((sum, item) => sum + getPengangkutanWeightsKg(item).totalKg, 0);
   const totalSampahTon = totalSampahKg / 1000;
 
   // Coastal Clean-up Metrics (Data Mandiri Non-OPS, tidak bergantung pada pilihan OPS)
@@ -154,13 +156,15 @@ export const DashboardView: React.FC<Props> = ({
     const items = pengangkutanList.filter(
       p => String(p?.tanggal || '').startsWith(`${selectedYear}-${mStr}`)
     );
-    const org = items.reduce((s, it) => s + (Number(it.beratOrganikKg) || 0), 0);
-    const anorg = items.reduce((s, it) => s + (Number(it.beratAnorganikKg) || 0), 0);
+    const org = items.reduce((s, it) => s + getPengangkutanWeightsKg(it).organikKg, 0);
+    const anorg = items.reduce((s, it) => s + getPengangkutanWeightsKg(it).anorganikKg, 0);
+    const cmp = items.reduce((s, it) => s + getPengangkutanWeightsKg(it).campurKg, 0);
     return {
       month: MONTH_SHORT_ID[idx],
       org,
       anorg,
-      total: org + anorg,
+      cmp,
+      total: org + anorg + cmp,
       count: items.length,
     };
   });
@@ -339,6 +343,9 @@ export const DashboardView: React.FC<Props> = ({
             <span className="text-xs text-teal-700 font-medium truncate">Ton ({formatNumberID(totalSampahKg, 0)} Kg)</span>
           </div>
           <div className="mt-2 text-xs text-slate-500 flex items-center justify-between pt-2 border-t border-slate-100 gap-1">
+            {totalCampurKg > 0 && (
+              <span className="text-indigo-700 truncate">Cmp: {formatNumberID(totalCampurKg, 0)} kg</span>
+            )}
             <span className="text-emerald-700 truncate">Org: {formatNumberID(totalOrganikKg, 0)} kg</span>
             <span className="text-amber-700 truncate">Anorg: {formatNumberID(totalAnorganikKg, 0)} kg</span>
           </div>
@@ -454,7 +461,7 @@ export const DashboardView: React.FC<Props> = ({
                   const opsPelanggan = pelangganList.filter(p => p.opsId === ops.id);
                   const opsActivePel = opsPelanggan.filter(p => p.status === 'Aktif');
                   const opsHauls = pengangkutanList.filter(p => p.opsId === ops.id && String(p?.tanggal || '').startsWith(yearStr));
-                  const opsTotalKg = opsHauls.reduce((s, it) => s + (Number(it.beratOrganikKg) || 0) + (Number(it.beratAnorganikKg) || 0), 0);
+                  const opsTotalKg = opsHauls.reduce((s, it) => s + getPengangkutanWeightsKg(it).totalKg, 0);
                   const opsKas = kasList.filter(k => k.opsId === ops.id && String(k?.tanggal || '').startsWith(yearStr));
                   const opsMasuk = opsKas.reduce((s, it) => s + (Number(it.pemasukan) || 0), 0);
                   const opsKeluar = opsKas.reduce((s, it) => s + (Number(it.pengeluaran) || 0), 0);
@@ -705,9 +712,10 @@ export const DashboardView: React.FC<Props> = ({
                   </tr>
                 ) : (
                   yearPengangkutan.slice(0, 5).map(item => {
-                    const orgKg = Number(item.beratOrganikKg) || 0;
-                    const anorgKg = Number(item.beratAnorganikKg) || 0;
-                    const total = orgKg + anorgKg;
+                    const w = getPengangkutanWeightsKg(item);
+                    const orgKg = w.organikKg;
+                    const anorgKg = w.anorganikKg;
+                    const total = w.totalKg;
                     return (
                       <tr key={item.id} className="hover:bg-slate-50 transition-colors">
                         <td className="px-3 py-2 text-slate-900 font-sans font-medium whitespace-nowrap">

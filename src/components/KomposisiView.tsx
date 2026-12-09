@@ -5,7 +5,7 @@ import {
   TransaksiPengangkutan,
   KomposisiConfig,
 } from '../types/ops';
-import { formatNumberID, downloadCSV, MONTH_SHORT_ID, parseYearMonthFromDate } from '../utils/format';
+import { formatNumberID, downloadCSV, MONTH_SHORT_ID, parseYearMonthFromDate, getPengangkutanWeightsKg } from '../utils/format';
 import { downloadPDF } from '../utils/pdfExport';
 import {
   ModalExportPDFPeriode,
@@ -97,9 +97,9 @@ export const KomposisiView: React.FC<Props> = ({
         return String(p?.tanggal || '').startsWith(`${targetYear}-${mStr}`);
       });
 
-      const totalHijauKg = hauls.reduce((s, it) => s + (Number(it.beratOrganikKg) || 0), 0);
-      const totalKuningKg = hauls.reduce((s, it) => s + (Number(it.beratAnorganikKg) || 0), 0);
-      const totalSampah = totalHijauKg + totalKuningKg;
+      const totalHijauKg = hauls.reduce((s, it) => s + getPengangkutanWeightsKg(it).organikKg, 0);
+      const totalKuningKg = hauls.reduce((s, it) => s + getPengangkutanWeightsKg(it).anorganikKg, 0);
+      const totalSampah = hauls.reduce((s, it) => s + getPengangkutanWeightsKg(it).totalKg, 0);
 
       const totalServed = hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0);
 

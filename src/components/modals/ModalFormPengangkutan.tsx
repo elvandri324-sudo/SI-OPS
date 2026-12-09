@@ -378,10 +378,9 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
       onSave(payload);
     } else if (metodeUkur === 'karung') {
       // Pemukiman dengan Alat Ukur Karung (Campur, Organik, Anorganik)
-      const cmpKeOrg = Number((beratCampurHasil * 0.60).toFixed(1));
-      const cmpKeAnorg = Number((beratCampurHasil * 0.40).toFixed(1));
-      const finalOrg = Number((beratOrganikKarungHasil + cmpKeOrg).toFixed(1));
-      const finalAnorg = Number((beratAnorganikKarungHasil + cmpKeAnorg).toFixed(1));
+      // Berat per jenis = jumlah karung × berat rata per karung sesuai jenisnya
+      const finalOrg = Number(beratOrganikKarungHasil.toFixed(1));
+      const finalAnorg = Number(beratAnorganikKarungHasil.toFixed(1));
 
       const payload: TransaksiPengangkutan = {
         id: editingItem ? editingItem.id : 'angkut-karung-' + Date.now(),
@@ -401,7 +400,7 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
         karungAnorganik: Number(karungAnorganik) || 0,
         beratRataKarungAnorganik: Number(beratRataKarungAnorganik) || getDefaultAnorgKarungKg(currentSelectedOps),
         totalKarung: totalKarungHitung,
-        // Aggregat compatibility
+        // Berat masing-masing kategori (murni sesuai jumlah karung * berat per karung)
         beratOrganikKg: finalOrg,
         beratAnorganikKg: finalAnorg,
         volumeOrganikM3: Number((finalOrg / 320).toFixed(2)),

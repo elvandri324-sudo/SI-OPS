@@ -20,6 +20,7 @@ import {
   hitungTargetTagihanPelangganSetahun,
   hitungBulanTargetPelangganSetahun,
   comparePelangganByRT,
+  getPengangkutanWeightsKg,
 } from '../utils/format';
 import { downloadPDF, extractVillageName } from '../utils/pdfExport';
 import {
@@ -125,10 +126,11 @@ export const CetakLaporanView: React.FC<Props> = ({
     : (totalRit > 0 ? Math.round(totalServed / totalRit) : 0);
 
   const totalVolOrg = periodHauls.reduce((s, it) => s + (Number(it.volumeOrganikM3) || 0), 0);
-  const totalBeratOrg = periodHauls.reduce((s, it) => s + (Number(it.beratOrganikKg) || 0), 0);
+  const totalBeratOrg = periodHauls.reduce((s, it) => s + getPengangkutanWeightsKg(it).organikKg, 0);
   const totalVolAnorg = periodHauls.reduce((s, it) => s + (Number(it.volumeAnorganikM3) || 0), 0);
-  const totalBeratAnorg = periodHauls.reduce((s, it) => s + (Number(it.beratAnorganikKg) || 0), 0);
-  const totalSampahKg = totalBeratOrg + totalBeratAnorg;
+  const totalBeratAnorg = periodHauls.reduce((s, it) => s + getPengangkutanWeightsKg(it).anorganikKg, 0);
+  const totalBeratCampur = periodHauls.reduce((s, it) => s + getPengangkutanWeightsKg(it).campurKg, 0);
+  const totalSampahKg = totalBeratOrg + totalBeratAnorg + totalBeratCampur;
   const totalSampahTon = totalSampahKg / 1000;
 
   // Composition estimates
@@ -927,7 +929,7 @@ export const CetakLaporanView: React.FC<Props> = ({
                       <td className="px-3 py-2 text-right font-bold text-purple-900">
                         {periodHauls.reduce((s, h) => s + (h.totalKarung || 0), 0)} Karung
                         {periodHauls.reduce((s, h) => s + (h.karungCampur || 0), 0) > 0 &&
-                          ` (Campur: ${periodHauls.reduce((s, h) => s + (h.karungCampur || 0), 0)})`}
+                          ` (Campur: ${periodHauls.reduce((s, h) => s + (h.karungCampur || 0), 0)} krg = ${formatNumberID(totalBeratCampur, 1)} kg)`}
                       </td>
                     </tr>
                   )}

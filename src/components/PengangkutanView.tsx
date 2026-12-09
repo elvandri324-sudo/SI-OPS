@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { TransaksiPengangkutan, OPSProfile } from '../types/ops';
-import { formatNumberID, downloadCSV, MONTH_NAMES_ID, getDefaultArmadaOPS, getDefaultDensitasOPS } from '../utils/format';
+import { formatNumberID, downloadCSV, MONTH_NAMES_ID, getDefaultArmadaOPS, getDefaultDensitasOPS, getKarungWeights, getPengangkutanWeightsKg } from '../utils/format';
 import { downloadPDF } from '../utils/pdfExport';
 import {
   Truck,
@@ -184,19 +184,40 @@ export const PengangkutanView: React.FC<Props> = ({
     setSelectedIds([]);
   };
 
+  const getRowOpsHint = (it: TransaksiPengangkutan) =>
+    opsList.find(o => o.id === it.opsId) || activeOPS;
+
+  const getKarungRowMetrics = (it: TransaksiPengangkutan) => {
+    const opsHint = getRowOpsHint(it);
+    const kw = getKarungWeights(it, opsHint);
+    const isKarungItem =
+      it.metodeUkur === 'karung' ||
+      it.karungCampur !== undefined ||
+      it.karungOrganik !== undefined;
+    const bCmp = isKarungItem ? kw.bCmp : (Number(it.beratCampurKg) || 0);
+    const bOrg = isKarungItem ? kw.bOrg : (Number(it.beratOrganikKg) || 0);
+    const bAnorg =
+      isKarungItem || it.karungAnorganik !== undefined
+        ? kw.bAnorg
+        : (Number(it.beratAnorganikKg) || 0);
+    const totK = isKarungItem ? kw.totalKarung : (Number(it.totalKarung) || kw.totalKarung);
+    const totB = Number((bCmp + bOrg + bAnorg).toFixed(1));
+    return { ...kw, bCmp, bOrg, bAnorg, totK, totB };
+  };
+
   // Metrics for Totals
   const totalKarungCampur = filteredList.reduce((s, it) => s + (Number(it.karungCampur) || 0), 0);
-  const totalBeratCampur = filteredList.reduce((s, it) => s + (Number(it.beratCampurKg) || 0), 0);
+  const totalBeratCampur = filteredList.reduce((s, it) => s + getKarungRowMetrics(it).bCmp, 0);
   const totalKarungOrganik = filteredList.reduce((s, it) => s + (Number(it.karungOrganik) || 0), 0);
-  const totalBeratOrganik = filteredList.reduce((s, it) => s + (Number(it.beratOrganikKg) || 0), 0);
+  const totalBeratOrganik = filteredList.reduce((s, it) => s + getKarungRowMetrics(it).bOrg, 0);
   const totalKarungAnorganik = filteredList.reduce((s, it) => s + (Number(it.karungAnorganik) || 0), 0);
-  const totalBeratAnorganik = filteredList.reduce((s, it) => s + (Number(it.beratAnorganikKg) || 0), 0);
-  const totalKarungSemua = totalKarungCampur + totalKarungOrganik + totalKarungAnorganik;
+  const totalBeratAnorganik = filteredList.reduce((s, it) => s + getKarungRowMetrics(it).bAnorg, 0);
+  const totalKarungSemua = Number((totalKarungCampur + totalKarungOrganik + totalKarungAnorganik).toFixed(2));
   const totalBeratSemua = filteredList.reduce((s, it) => {
-    if (it.metodeUkur === 'karung') {
-      return s + (Number(it.beratCampurKg) || 0) + (Number(it.beratOrganikKg) || 0) + (Number(it.beratAnorganikKg) || 0);
+    if (it.metodeUkur === 'karung' || isKarungTable) {
+      return s + getKarungRowMetrics(it).totB;
     }
-    return s + (Number(it.beratOrganikKg) || 0) + (Number(it.beratAnorganikKg) || 0);
+    return s + getPengangkutanWeightsKg(it).totalKg;
   }, 0);
   const totalPelangganServed = filteredList.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0);
 
@@ -248,24 +269,27 @@ export const PengangkutanView: React.FC<Props> = ({
         'Armada / Kendaraan',
         'Catatan',
       ];
-      const rows = filteredList.map(it => [
-        it.hariTanggalLabel || it.tanggal,
-        ...(showZonaColumn ? [it.zona || '-'] : []),
-        it.pelangganTerlayani || 0,
-        it.karungCampur || 0,
-        it.beratRataKarungCampur || 20,
-        Number((it.beratCampurKg || 0).toFixed(1)),
-        it.karungOrganik || 0,
-        it.beratRataKarungOrganik || (isRhun || String(it.opsId || '').toLowerCase().includes('rhun') ? 15 : 25),
-        Number((it.beratOrganikKg || 0).toFixed(1)),
-        it.karungAnorganik || 0,
-        it.beratRataKarungAnorganik || 12,
-        Number((it.beratAnorganikKg || 0).toFixed(1)),
-        it.totalKarung || (it.karungCampur || 0) + (it.karungOrganik || 0) + (it.karungAnorganik || 0),
-        Number(((it.beratCampurKg || 0) + (it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0)).toFixed(1)),
-        it.armada || resolveArmada(it),
-        it.catatan || '',
-      ]);
+      const rows = filteredList.map(it => {
+        const m = getKarungRowMetrics(it);
+        return [
+          it.hariTanggalLabel || it.tanggal,
+          ...(showZonaColumn ? [it.zona || '-'] : []),
+          it.pelangganTerlayani || 0,
+          m.kCmp,
+          m.rCmp,
+          m.bCmp,
+          m.kOrg,
+          m.rOrg,
+          m.bOrg,
+          m.kAnorg,
+          m.rAnorg,
+          m.bAnorg,
+          m.totK,
+          m.totB,
+          it.armada || resolveArmada(it),
+          it.catatan || '',
+        ];
+      });
       downloadCSV(`Log_Sampah_${activeOPS.kode}_${selectedYear}.csv`, headers, rows);
     } else {
       const headers = [
@@ -318,7 +342,7 @@ export const PengangkutanView: React.FC<Props> = ({
           : it.densitasAnorganik || 127,
         it.volumeAnorganikM3 || 0,
         it.beratAnorganikKg || 0,
-        Number(((it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0)).toFixed(1)),
+        getPengangkutanWeightsKg(it).totalKg,
         it.armada || resolveArmada(it),
         it.catatan || '',
       ]);
@@ -357,17 +381,17 @@ export const PengangkutanView: React.FC<Props> = ({
     const periodLabel = period.periodLabel;
 
     const expKarungCampur = exportList.reduce((s, it) => s + (it.karungCampur || 0), 0);
-    const expBeratCampur = exportList.reduce((s, it) => s + (it.beratCampurKg || 0), 0);
+    const expBeratCampur = exportList.reduce((s, it) => s + getKarungRowMetrics(it).bCmp, 0);
     const expKarungOrganik = exportList.reduce((s, it) => s + (it.karungOrganik || 0), 0);
-    const expBeratOrganik = exportList.reduce((s, it) => s + (it.beratOrganikKg || 0), 0);
+    const expBeratOrganik = exportList.reduce((s, it) => s + getKarungRowMetrics(it).bOrg, 0);
     const expKarungAnorganik = exportList.reduce((s, it) => s + (it.karungAnorganik || 0), 0);
-    const expBeratAnorganik = exportList.reduce((s, it) => s + (it.beratAnorganikKg || 0), 0);
+    const expBeratAnorganik = exportList.reduce((s, it) => s + getKarungRowMetrics(it).bAnorg, 0);
     const expKarungSemua = Number((expKarungCampur + expKarungOrganik + expKarungAnorganik).toFixed(2));
     const expBeratSemua = exportList.reduce((s, it) => {
-      if (it.metodeUkur === 'karung') {
-        return s + (it.beratCampurKg || 0) + (it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0);
+      if (it.metodeUkur === 'karung' || isKarungTable) {
+        return s + getKarungRowMetrics(it).totB;
       }
-      return s + (it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0);
+      return s + getPengangkutanWeightsKg(it).totalKg;
     }, 0);
     const expTotalPelanggan = exportList.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0);
     const expZ1 = exportList.filter(it => it.zona === 'Zona 1');
@@ -602,21 +626,24 @@ export const PengangkutanView: React.FC<Props> = ({
         'Total Berat (kg)',
         'Armada',
       ];
-      const rows = exportList.map((it, idx) => [
-        idx + 1,
-        it.hariTanggalLabel || it.tanggal,
-        ...(showZonaColumn ? [it.zona || '-'] : []),
-        it.pelangganTerlayani || 0,
-        it.karungCampur || 0,
-        formatNumberID(it.beratCampurKg || 0, 1),
-        it.karungOrganik || 0,
-        formatNumberID(it.beratOrganikKg || 0, 1),
-        it.karungAnorganik || 0,
-        formatNumberID(it.beratAnorganikKg || 0, 1),
-        it.totalKarung || (it.karungCampur || 0) + (it.karungOrganik || 0) + (it.karungAnorganik || 0),
-        formatNumberID((it.beratCampurKg || 0) + (it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0), 1),
-        it.armada || resolveArmada(it),
-      ]);
+      const rows = exportList.map((it, idx) => {
+        const m = getKarungRowMetrics(it);
+        return [
+          idx + 1,
+          it.hariTanggalLabel || it.tanggal,
+          ...(showZonaColumn ? [it.zona || '-'] : []),
+          it.pelangganTerlayani || 0,
+          m.kCmp,
+          formatNumberID(m.bCmp, 1),
+          m.kOrg,
+          formatNumberID(m.bOrg, 1),
+          m.kAnorg,
+          formatNumberID(m.bAnorg, 1),
+          m.totK,
+          formatNumberID(m.totB, 1),
+          it.armada || resolveArmada(it),
+        ];
+      });
       const footRows = [
         [
           '',
@@ -713,7 +740,7 @@ export const PengangkutanView: React.FC<Props> = ({
             : it.ketinggianAnorganikCm || 0,
           formatNumberID(it.volumeAnorganikM3 || 0, 2),
           formatNumberID(it.beratAnorganikKg || 0, 1),
-          formatNumberID((it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0), 1),
+          formatNumberID(getPengangkutanWeightsKg(it).totalKg, 1),
           it.armada || resolveArmada(it),
         ];
       });
@@ -1118,20 +1145,19 @@ export const PengangkutanView: React.FC<Props> = ({
                 ) : (
                   paginatedList.map(item => {
                     const isSelected = selectedIds.includes(item.id);
-                    const kCmp = item.karungCampur || 0;
-                    const rCmp = item.beratRataKarungCampur || 20;
-                    const bCmp = item.beratCampurKg !== undefined ? item.beratCampurKg : kCmp * rCmp;
-
-                    const kOrg = item.karungOrganik || 0;
-                    const rOrg = item.beratRataKarungOrganik || (isRhun || String(item.opsId || '').toLowerCase().includes('rhun') ? 15 : 25);
-                    const bOrg = item.karungOrganik !== undefined ? (item.karungOrganik * rOrg) : (item.beratOrganikKg || 0);
-
-                    const kAnorg = item.karungAnorganik || 0;
-                    const rAnorg = item.beratRataKarungAnorganik || 12;
-                    const bAnorg = item.karungAnorganik !== undefined ? (item.karungAnorganik * rAnorg) : (item.beratAnorganikKg || 0);
-
-                    const totK = item.totalKarung || (kCmp + kOrg + kAnorg);
-                    const totB = bCmp + bOrg + bAnorg;
+                    const {
+                      kCmp,
+                      rCmp,
+                      bCmp,
+                      kOrg,
+                      rOrg,
+                      bOrg,
+                      kAnorg,
+                      rAnorg,
+                      bAnorg,
+                      totK,
+                      totB,
+                    } = getKarungRowMetrics(item);
 
                     return (
                       <tr
@@ -1423,7 +1449,7 @@ export const PengangkutanView: React.FC<Props> = ({
                 ) : (
                   paginatedList.map(item => {
                     const isSelected = selectedIds.includes(item.id);
-                    const totalBerat = (item.beratOrganikKg || 0) + (item.beratAnorganikKg || 0);
+                    const totalBerat = getPengangkutanWeightsKg(item).totalKg;
                     const isOrgTimbang = item.metodeOrganik === 'timbang';
                     const isAnorgTimbang = item.metodeAnorganik === 'timbang';
                     const isAnorgKarung =

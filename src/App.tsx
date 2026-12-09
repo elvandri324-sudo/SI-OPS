@@ -36,7 +36,7 @@ import {
 } from './types/ops';
 import { db, ALL_OPS_PROFILE } from './services/db';
 import { cloudSync, SyncStatus } from './services/cloudSync';
-import { formatRupiah, MONTH_NAMES_ID } from './utils/format';
+import { formatRupiah, MONTH_NAMES_ID, getPengangkutanWeightsKg } from './utils/format';
 import { DesktopHeader } from './components/DesktopHeader';
 import { Sidebar, NavTab } from './components/Sidebar';
 import { DashboardView } from './components/DashboardView';
@@ -1305,9 +1305,7 @@ export default function App() {
   const canViewCleanUp = currentAdmin?.role === 'superadmin';
 
   const getItemWeightKg = (item: TransaksiPengangkutan) => {
-    const orgAnorg = (Number(item.beratOrganikKg) || 0) + (Number(item.beratAnorganikKg) || 0);
-    if (orgAnorg > 0) return orgAnorg;
-    return (Number(item.beratCampurKg) || 0) + (Number(item.beratOrganikKg) || 0) + (Number(item.beratAnorganikKg) || 0);
+    return getPengangkutanWeightsKg(item).totalKg;
   };
 
   const yearPengangkutanForSidebar = pengangkutanList.filter(p =>

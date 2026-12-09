@@ -11,7 +11,7 @@ import {
   KategoriKas,
   JenisKas,
 } from '../../types/ops';
-import { formatDateID, formatRupiah, formatNumberID, MONTH_NAMES_ID, getDefaultArmadaOPS } from '../../utils/format';
+import { formatDateID, formatRupiah, formatNumberID, MONTH_NAMES_ID, getDefaultArmadaOPS, getPengangkutanWeightsKg } from '../../utils/format';
 import {
   X,
   Upload,
@@ -962,19 +962,15 @@ export const ModalImportExcel: React.FC<Props> = ({
             const brAnorg = parseExcelFloat(extractCol(rowNorm, ['beratrataanorganikkgkrg', 'beratrataanorganikkg', 'beratrataanorganik', 'beratratakarunganorganik', 'rataanorganik']), 12);
 
             const beratCampurKg = Number((kCampur * brCampur).toFixed(1));
-            const beratOrgMurni = kOrg * brOrg;
-            const beratAnorgMurni = kAnorg * brAnorg;
+            const beratOrgMurni = Number((kOrg * brOrg).toFixed(1));
+            const beratAnorgMurni = Number((kAnorg * brAnorg).toFixed(1));
 
-            let beratOrgFinal = Number((beratOrgMurni + beratCampurKg * 0.6).toFixed(1));
-            let beratAnorgFinal = Number((beratAnorgMurni + beratCampurKg * 0.4).toFixed(1));
+            let beratOrgFinal = beratOrgMurni;
+            let beratAnorgFinal = beratAnorgMurni;
 
-            // Jika file memiliki kolom berat langsung
-            if (directBeratOrg > 0) beratOrgFinal = directBeratOrg;
-            if (directBeratAnorg > 0) beratAnorgFinal = directBeratAnorg;
-            if (beratOrgFinal === 0 && beratAnorgFinal === 0 && directTotalBerat > 0) {
-              beratOrgFinal = Number((directTotalBerat * 0.6).toFixed(1));
-              beratAnorgFinal = Number((directTotalBerat * 0.4).toFixed(1));
-            }
+            // Jika file memiliki kolom berat langsung dan jumlah karung kategori tersebut 0
+            if (kOrg === 0 && directBeratOrg > 0) beratOrgFinal = directBeratOrg;
+            if (kAnorg === 0 && directBeratAnorg > 0) beratAnorgFinal = directBeratAnorg;
 
             const volOrg = directVolOrg > 0 ? directVolOrg : Number((beratOrgFinal / 320).toFixed(2));
             const volAnorg = directVolAnorg > 0 ? directVolAnorg : Number((beratAnorgFinal / 127).toFixed(2));
@@ -1921,7 +1917,7 @@ export const ModalImportExcel: React.FC<Props> = ({
                         );
                       } else if (importType === 'transaksi') {
                         const t = row as TransaksiPengangkutan;
-                        const total = (t.beratOrganikKg || 0) + (t.beratAnorganikKg || 0);
+                        const total = getPengangkutanWeightsKg(t).totalKg;
                         const isClean = t.sumberSampah === 'Clean-up Pantai';
                         const isKrg = t.metodeUkur === 'karung';
                         const displayZona = t.zona || (isTargetRhun ? defaultImportZona : undefined);
