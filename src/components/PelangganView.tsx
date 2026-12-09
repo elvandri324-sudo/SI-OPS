@@ -114,7 +114,8 @@ export const PelangganView: React.FC<Props> = ({
   }, [mode]);
 
   const [matriksYear, setMatriksYear] = useState<number>(selectedYear);
-  const [selectedMatriksMonth] = useState<number>(1);
+  const [matriksMonthFilter, setMatriksMonthFilter] = useState<'all' | number>('all');
+  const selectedMatriksMonth = matriksMonthFilter === 'all' ? 1 : matriksMonthFilter;
 
   // Sync matriksYear when top toolbar selectedYear changes
   useEffect(() => {
@@ -395,7 +396,11 @@ export const PelangganView: React.FC<Props> = ({
       ]);
       downloadCSV(`Data_Pelanggan_${activeOPS.kode}_${selectedYear}.csv`, headers, rows);
     } else {
-      // Export Iuran Matrix
+      // Export Iuran Matrix (all 12 months or selected month)
+      const isSingleMonthCSV = matriksMonthFilter !== 'all';
+      const csvMonths = isSingleMonthCSV
+        ? [matriksMonthFilter]
+        : Array.from({ length: 12 }, (_, i) => i + 1);
       const headers = [
         'No',
         'Nama Pelanggan',
@@ -404,11 +409,11 @@ export const PelangganView: React.FC<Props> = ({
         ...(hasRhun && !isOuwActive ? ['Zona'] : []),
         ...(!isOuwActive ? ['RT'] : []),
         'Tarif/Bulan',
-        ...MONTH_SHORT_ID.map(m => `Bayar_${m}`),
+        ...csvMonths.map(m => `Bayar_${MONTH_SHORT_ID[m - 1]}`),
       ];
       const rows = filteredPelanggan.map((p, idx) => {
-        const monthAmounts = Array.from({ length: 12 }, (_, mIdx) => {
-          const byr = paymentMap.get(`${p.id}_${selectedYear}_${mIdx + 1}`);
+        const monthAmounts = csvMonths.map(mNum => {
+          const byr = paymentMap.get(`${p.id}_${matriksYear}_${mNum}`);
           return byr ? byr.jumlah : 0;
         });
         return [
@@ -422,7 +427,10 @@ export const PelangganView: React.FC<Props> = ({
           ...monthAmounts,
         ];
       });
-      downloadCSV(`Matriks_Iuran_${activeOPS.kode}_${selectedYear}.csv`, headers, rows);
+      const csvSuffix = isSingleMonthCSV
+        ? `${MONTH_SHORT_ID[matriksMonthFilter - 1]}_${matriksYear}`
+        : `${matriksYear}`;
+      downloadCSV(`Matriks_Iuran_${activeOPS.kode}_${csvSuffix}.csv`, headers, rows);
     }
   };
 
@@ -1436,6 +1444,18 @@ export const PelangganView: React.FC<Props> = ({
           }, 250);
         };
 
+        const isSingleMonthView = matriksMonthFilter !== 'all';
+        const visibleMonthNumbers = isSingleMonthView
+          ? [matriksMonthFilter]
+          : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        const singleMonthIdx = isSingleMonthView ? matriksMonthFilter - 1 : -1;
+        const singleMonthName = isSingleMonthView ? MONTH_NAMES_ID[singleMonthIdx] : '';
+        const singleMonthTargetKK = isSingleMonthView
+          ? filteredPelanggan.filter(p =>
+              isPelangganTargetDiBulan(p, matriksYear, matriksMonthFilter)
+            ).length
+          : 0;
+
         return (
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden space-y-0">
             {/* Sync Notice Alert */}
@@ -1455,7 +1475,7 @@ export const PelangganView: React.FC<Props> = ({
               </div>
             )}
 
-            {/* Header Controls: Title, Year Picker, Arus Kas Sync Button, & Legend */}
+            {/* Header Controls: Title, Year & Month Picker, Arus Kas Sync Button, & Export */}
             <div className="px-5 py-3.5 bg-teal-800 text-white flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2.5 flex-wrap">
@@ -1474,6 +1494,28 @@ export const PelangganView: React.FC<Props> = ({
                       {availableYears.map(yr => (
                         <option key={yr} value={yr} className="text-slate-900 bg-white font-sans">
                           {yr}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {/* Matrix Month Picker */}
+                  <div className="flex items-center gap-1.5 bg-teal-900/90 px-2 py-0.5 rounded-md border border-teal-600/70">
+                    <span className="text-[10px] text-teal-200 uppercase font-bold">Bulan:</span>
+                    <select
+                      value={matriksMonthFilter}
+                      onChange={e => {
+                        const val = e.target.value;
+                        setMatriksMonthFilter(val === 'all' ? 'all' : Number(val));
+                        setSelectedIuranKeys(new Set());
+                      }}
+                      className="bg-transparent text-white text-xs font-bold font-mono focus:outline-hidden cursor-pointer"
+                    >
+                      <option value="all" className="text-slate-900 bg-white font-sans">
+                        Semua (1 Tahun)
+                      </option>
+                      {MONTH_NAMES_ID.map((mName, idx) => (
+                        <option key={idx + 1} value={idx + 1} className="text-slate-900 bg-white font-sans">
+                          {mName}
                         </option>
                       ))}
                     </select>
@@ -1531,38 +1573,65 @@ export const PelangganView: React.FC<Props> = ({
               </div>
             )}
 
-            {/* Summary KPI Strip on Top of Matrix (Tahunan) */}
+            {/* Summary KPI Strip on Top of Matrix (Tahunan / Bulan Terpilih) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 p-3 bg-teal-900/10 border-b border-teal-200/50 text-xs font-medium">
               <div className="bg-white p-2.5 rounded-lg border border-teal-200/80 shadow-2xs min-w-0 overflow-hidden">
-                <div className="text-[10px] text-slate-500 uppercase font-semibold truncate">Total Terkumpul ({matriksYear})</div>
+                <div className="text-[10px] text-slate-500 uppercase font-semibold truncate">
+                  Total Terkumpul ({isSingleMonthView ? `${singleMonthName} ${matriksYear}` : matriksYear})
+                </div>
                 <div className="text-sm font-bold text-emerald-700 font-mono tabular-nums mt-0.5 truncate">
-                  {formatRupiah(grandTotalRealisasi, true)}
+                  {formatRupiah(
+                    isSingleMonthView ? (monthlyTotals[singleMonthIdx] || 0) : grandTotalRealisasi,
+                    true
+                  )}
                 </div>
               </div>
               <div className="bg-white p-2.5 rounded-lg border border-teal-200/80 shadow-2xs min-w-0 overflow-hidden">
-                <div className="text-[10px] text-slate-500 uppercase font-semibold truncate">Target Tagihan Setahun</div>
+                <div className="text-[10px] text-slate-500 uppercase font-semibold truncate">
+                  {isSingleMonthView ? `Target Tagihan (${singleMonthName} ${matriksYear})` : 'Target Tagihan Setahun'}
+                </div>
                 <div className="text-sm font-bold text-slate-800 font-mono tabular-nums mt-0.5 truncate">
-                  {formatRupiah(grandTotalTarget, true)}
+                  {formatRupiah(
+                    isSingleMonthView ? (monthlyTargets[singleMonthIdx] || 0) : grandTotalTarget,
+                    true
+                  )}
                 </div>
                 <div className="text-[10px] text-slate-500 mt-0.5 truncate">
-                  Khusus pelanggan Aktif sejak mulai layanan
+                  {isSingleMonthView
+                    ? `Target pelanggan aktif di bulan ${singleMonthName}`
+                    : 'Khusus pelanggan Aktif sejak mulai layanan'}
                 </div>
               </div>
               <div className="bg-white p-2.5 rounded-lg border border-teal-200/80 shadow-2xs min-w-0 overflow-hidden">
-                <div className="text-[10px] text-slate-500 uppercase font-semibold truncate">Persentase Realisasi</div>
+                <div className="text-[10px] text-slate-500 uppercase font-semibold truncate">
+                  Persentase Realisasi {isSingleMonthView ? `(${singleMonthName})` : ''}
+                </div>
                 <div className="text-sm font-bold text-teal-700 font-mono tabular-nums mt-0.5 truncate">
-                  {formatNumberID(grandTotalPct, 1)}%
+                  {formatNumberID(
+                    isSingleMonthView ? (monthlyPcts[singleMonthIdx] || 0) : grandTotalPct,
+                    1
+                  )}%
                 </div>
               </div>
               <div className="bg-white p-2.5 rounded-lg border border-teal-200/80 shadow-2xs min-w-0 overflow-hidden">
-                <div className="text-[10px] text-slate-500 uppercase font-semibold truncate">Status Warga Iuran ({matriksYear})</div>
+                <div className="text-[10px] text-slate-500 uppercase font-semibold truncate">
+                  Status Warga Iuran ({isSingleMonthView ? `${singleMonthName} ${matriksYear}` : matriksYear})
+                </div>
                 <div className="text-sm font-bold text-slate-800 font-mono tabular-nums mt-0.5 truncate">
-                  {grandTotalPayers} / {filteredPelanggan.filter(p => p.status === 'Aktif').length} KK Aktif
+                  {isSingleMonthView
+                    ? `${monthlyPayerCounts[singleMonthIdx] || 0} / ${singleMonthTargetKK} KK`
+                    : `${grandTotalPayers} / ${filteredPelanggan.filter(p => p.status === 'Aktif').length} KK Aktif`}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px] font-mono">
-                  <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">{grandTotalLunasKK} Lunas</span>
-                  <span className="text-amber-700 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">{grandTotalKurangKK} Kurang</span>
-                  <span className="text-rose-700 font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">{grandTotalBelumBayarKK} Nunggak</span>
+                  <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                    {isSingleMonthView ? (monthlyLunasCounts[singleMonthIdx] || 0) : grandTotalLunasKK} Lunas
+                  </span>
+                  <span className="text-amber-700 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                    {isSingleMonthView ? (monthlyKurangCounts[singleMonthIdx] || 0) : grandTotalKurangKK} Kurang
+                  </span>
+                  <span className="text-rose-700 font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
+                    {isSingleMonthView ? (monthlyBelumBayarCounts[singleMonthIdx] || 0) : grandTotalBelumBayarKK} Nunggak
+                  </span>
                 </div>
               </div>
             </div>
@@ -1694,18 +1763,20 @@ export const PelangganView: React.FC<Props> = ({
                       <th className="px-2 py-2.5 text-center border-r border-teal-600">RT</th>
                     )}
                     <th className="px-3 py-2.5 text-right border-r border-teal-600 min-w-[95px]">Tarif/Bln</th>
-                    {MONTH_NAMES_ID.map((monthName, idx) => {
+                    {visibleMonthNumbers.map(mNum => {
+                      const idx = mNum - 1;
+                      const monthName = MONTH_NAMES_ID[idx];
                       const isLockedHeader =
                         activeOPS.id !== 'all'
                           ? lockedKasMonths.some(
-                              l => l.opsId === activeOPS.id && l.tahun === matriksYear && l.bulan === idx + 1
+                              l => l.opsId === activeOPS.id && l.tahun === matriksYear && l.bulan === mNum
                             )
                           : lockedKasMonths.some(
-                              l => l.tahun === matriksYear && l.bulan === idx + 1
+                              l => l.tahun === matriksYear && l.bulan === mNum
                             );
                       return (
                         <th
-                          key={idx}
+                          key={mNum}
                           className="px-2 py-2.5 text-center border-r border-teal-600 min-w-[105px]"
                           title={
                             isLockedHeader
@@ -1722,7 +1793,7 @@ export const PelangganView: React.FC<Props> = ({
                     })}
                     {/* Customer Row Total Columns */}
                     <th className="px-3 py-2.5 text-right border-r border-teal-600 min-w-[115px] bg-teal-800">
-                      Total Terbayar
+                      {isSingleMonthView ? `Bayar ${singleMonthName}` : 'Total Terbayar'}
                     </th>
                     <th className="px-2 py-2.5 text-center min-w-[100px] bg-teal-800">
                       Status Setor
@@ -1832,9 +1903,10 @@ export const PelangganView: React.FC<Props> = ({
                             {formatRupiah(pelanggan.tarifPerBulan, false)}
                           </td>
 
-                        {/* 12 Months Cells */}
-                        {customerMonthlyPayments.map((amount, mIdx) => {
-                          const mNum = mIdx + 1;
+                        {/* Month Cells (12 months or selected single month) */}
+                        {visibleMonthNumbers.map(mNum => {
+                          const mIdx = mNum - 1;
+                          const amount = customerMonthlyPayments[mIdx] || 0;
                           const isTargetMonth = isPelangganTargetDiBulan(pelanggan, matriksYear, mNum);
                           const targetTarif = getTarifPelangganBulan(pelanggan, matriksYear, mNum);
                           const cellStyle = getCellPaymentStyle(amount, targetTarif);
@@ -1843,7 +1915,7 @@ export const PelangganView: React.FC<Props> = ({
 
                           return (
                             <td
-                              key={mIdx}
+                              key={mNum}
                               onClick={() => {
                                 if (isDeleteIuranMode) {
                                   if (amount > 0) {
@@ -1899,41 +1971,103 @@ export const PelangganView: React.FC<Props> = ({
                         })}
 
                         {/* Customer Row Total Terbayar & Target */}
-                        <td className="px-3 py-2 text-right font-mono border-r border-slate-200 tabular-nums bg-emerald-50/40">
-                          <div className="font-bold text-emerald-800">
-                            {formatRupiah(rowTotalPaid, false)}
-                          </div>
-                          <div className="text-[10px] text-slate-500">
-                            {isBerhenti
-                              ? 'Tgt: Rp 0 (Non-Aktif)'
-                              : `Tgt: ${formatRupiah(rowTargetRp, false)} (${targetMonthsCount} bln)`}
-                          </div>
-                        </td>
+                        {(() => {
+                          if (!isSingleMonthView) {
+                            return (
+                              <>
+                                <td className="px-3 py-2 text-right font-mono border-r border-slate-200 tabular-nums bg-emerald-50/40">
+                                  <div className="font-bold text-emerald-800">
+                                    {formatRupiah(rowTotalPaid, false)}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500">
+                                    {isBerhenti
+                                      ? 'Tgt: Rp 0 (Non-Aktif)'
+                                      : `Tgt: ${formatRupiah(rowTargetRp, false)} (${targetMonthsCount} bln)`}
+                                  </div>
+                                </td>
 
-                        {/* Customer Row Status / Bulan */}
-                        <td className="px-2 py-2 text-center bg-slate-50/50">
-                          {isBerhenti ? (
-                            <span
-                              className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200 font-semibold text-[10px]"
-                              title="Pelanggan tidak aktif tidak dihitung dalam target tagihan"
-                            >
-                              Non-Aktif
-                            </span>
-                          ) : targetMonthsCount > 0 && rowTotalPaid >= rowTargetRp ? (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white font-bold text-[10px] inline-flex items-center gap-0.5">
-                              <CheckCircle2 className="w-2.5 h-2.5" />
-                              Lunas {targetMonthsCount} Bln
-                            </span>
-                          ) : rowMonthsCount > 0 ? (
-                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px]">
-                              {rowMonthsCount}/{targetMonthsCount} Bln
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 font-medium text-[10px]">
-                              0/{targetMonthsCount} Bln
-                            </span>
-                          )}
-                        </td>
+                                <td className="px-2 py-2 text-center bg-slate-50/50">
+                                  {isBerhenti ? (
+                                    <span
+                                      className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200 font-semibold text-[10px]"
+                                      title="Pelanggan tidak aktif tidak dihitung dalam target tagihan"
+                                    >
+                                      Non-Aktif
+                                    </span>
+                                  ) : targetMonthsCount > 0 && rowTotalPaid >= rowTargetRp ? (
+                                    <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white font-bold text-[10px] inline-flex items-center gap-0.5">
+                                      <CheckCircle2 className="w-2.5 h-2.5" />
+                                      Lunas {targetMonthsCount} Bln
+                                    </span>
+                                  ) : rowMonthsCount > 0 ? (
+                                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px]">
+                                      {rowMonthsCount}/{targetMonthsCount} Bln
+                                    </span>
+                                  ) : (
+                                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 font-medium text-[10px]">
+                                      0/{targetMonthsCount} Bln
+                                    </span>
+                                  )}
+                                </td>
+                              </>
+                            );
+                          }
+
+                          const mPaid = customerMonthlyPayments[singleMonthIdx] || 0;
+                          const isTargetSingleMonth = isPelangganTargetDiBulan(pelanggan, matriksYear, matriksMonthFilter);
+                          const mTarget = isTargetSingleMonth
+                            ? getTarifPelangganBulan(pelanggan, matriksYear, matriksMonthFilter)
+                            : 0;
+                          const isLunasSetahunRow = rowTargetRp > 0 && rowTotalPaid >= rowTargetRp;
+
+                          return (
+                            <>
+                              <td className="px-3 py-2 text-right font-mono border-r border-slate-200 tabular-nums bg-emerald-50/40">
+                                <div className="font-bold text-emerald-800">
+                                  {formatRupiah(mPaid, false)}
+                                </div>
+                                <div className="text-[10px] text-slate-500">
+                                  {isBerhenti
+                                    ? 'Tgt: Rp 0 (Non-Aktif)'
+                                    : !isTargetSingleMonth
+                                    ? 'Belum Mulai'
+                                    : `Tgt: ${formatRupiah(mTarget, false)}`}
+                                </div>
+                              </td>
+
+                              <td className="px-2 py-2 text-center bg-slate-50/50">
+                                {isBerhenti ? (
+                                  <span
+                                    className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200 font-semibold text-[10px]"
+                                    title="Pelanggan tidak aktif tidak dihitung dalam target tagihan"
+                                  >
+                                    Non-Aktif
+                                  </span>
+                                ) : !isTargetSingleMonth && mPaid === 0 ? (
+                                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 font-medium text-[10px]">
+                                    Belum Mulai
+                                  </span>
+                                ) : mPaid >= mTarget || isLunasSetahunRow ? (
+                                  <span
+                                    className="px-2 py-0.5 rounded-full bg-emerald-600 text-white font-bold text-[10px] inline-flex items-center gap-0.5"
+                                    title={isLunasSetahunRow && mPaid < mTarget ? 'Sudah lunas sampai akhir tahun' : 'Lunas'}
+                                  >
+                                    <CheckCircle2 className="w-2.5 h-2.5" />
+                                    Lunas
+                                  </span>
+                                ) : mPaid > 0 ? (
+                                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px]">
+                                    Kurang
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200 font-semibold text-[10px]">
+                                    Belum Bayar
+                                  </span>
+                                )}
+                              </td>
+                            </>
+                          );
+                        })()}
                       </tr>
                     );
                   });
@@ -1950,6 +2084,14 @@ export const PelangganView: React.FC<Props> = ({
                     (!isOuwActive ? 1 : 0) +
                     1; // Tarif/Bln
 
+                  const footRealisasiVal = isSingleMonthView ? (monthlyTotals[singleMonthIdx] || 0) : grandTotalRealisasi;
+                  const footLunasVal = isSingleMonthView ? (monthlyLunasCounts[singleMonthIdx] || 0) : grandTotalLunasKK;
+                  const footKurangVal = isSingleMonthView ? (monthlyKurangCounts[singleMonthIdx] || 0) : grandTotalKurangKK;
+                  const footBelumBayarVal = isSingleMonthView ? (monthlyBelumBayarCounts[singleMonthIdx] || 0) : grandTotalBelumBayarKK;
+                  const footPayersVal = isSingleMonthView ? (monthlyPayerCounts[singleMonthIdx] || 0) : grandTotalPayers;
+                  const footTargetVal = isSingleMonthView ? (monthlyTargets[singleMonthIdx] || 0) : grandTotalTarget;
+                  const footPctVal = isSingleMonthView ? (monthlyPcts[singleMonthIdx] || 0) : grandTotalPct;
+
                   return (
                     <tfoot className="border-t-2 border-teal-700 bg-slate-100 font-bold text-slate-900">
                       {/* Row 1: Total Realisasi Rupiah */}
@@ -1959,19 +2101,22 @@ export const PelangganView: React.FC<Props> = ({
                           Total Realisasi (Rp):
                         </td>
                         <td colSpan={middleColsSpan} className="border-r border-teal-200 bg-teal-50"></td>
-                        {monthlyTotals.map((tot, mIdx) => (
-                          <td
-                            key={mIdx}
-                            className="px-2 py-2.5 text-center font-mono text-[11px] text-emerald-800 border-r border-teal-200 tabular-nums bg-emerald-50/60 font-extrabold"
-                          >
-                            {tot > 0 ? formatRupiah(tot, false) : '-'}
-                          </td>
-                        ))}
+                        {visibleMonthNumbers.map(mNum => {
+                          const tot = monthlyTotals[mNum - 1] || 0;
+                          return (
+                            <td
+                              key={mNum}
+                              className="px-2 py-2.5 text-center font-mono text-[11px] text-emerald-800 border-r border-teal-200 tabular-nums bg-emerald-50/60 font-extrabold"
+                            >
+                              {tot > 0 ? formatRupiah(tot, false) : '-'}
+                            </td>
+                          );
+                        })}
                         <td className="px-3 py-2.5 text-right font-mono text-xs font-black text-emerald-900 border-r border-teal-300 tabular-nums bg-emerald-100">
-                          {formatRupiah(grandTotalRealisasi, true)}
+                          {formatRupiah(footRealisasiVal, true)}
                         </td>
                         <td className="px-2 py-2.5 text-center text-[10px] text-emerald-800 bg-emerald-100 font-bold">
-                          Setahun
+                          {isSingleMonthView ? singleMonthName : 'Setahun'}
                         </td>
                       </tr>
 
@@ -1982,16 +2127,19 @@ export const PelangganView: React.FC<Props> = ({
                           KK Lunas (Sesuai Tarif):
                         </td>
                         <td colSpan={middleColsSpan} className="border-r border-emerald-100 bg-emerald-50/60"></td>
-                        {monthlyLunasCounts.map((cnt, mIdx) => (
-                          <td
-                            key={mIdx}
-                            className="px-2 py-2 text-center font-mono text-[11px] text-emerald-800 font-bold border-r border-emerald-100 bg-emerald-50/40"
-                          >
-                            {cnt > 0 ? `${cnt} KK` : '-'}
-                          </td>
-                        ))}
+                        {visibleMonthNumbers.map(mNum => {
+                          const cnt = monthlyLunasCounts[mNum - 1] || 0;
+                          return (
+                            <td
+                              key={mNum}
+                              className="px-2 py-2 text-center font-mono text-[11px] text-emerald-800 font-bold border-r border-emerald-100 bg-emerald-50/40"
+                            >
+                              {cnt > 0 ? `${cnt} KK` : '-'}
+                            </td>
+                          );
+                        })}
                         <td className="px-3 py-2 text-right font-mono text-xs font-bold text-emerald-900 border-r border-emerald-200 bg-emerald-100/70">
-                          {grandTotalLunasKK} KK
+                          {footLunasVal} KK
                         </td>
                         <td className="px-2 py-2 text-center text-[10px] text-emerald-800 font-medium bg-emerald-50/50">
                           Lunas Penuh
@@ -2005,16 +2153,19 @@ export const PelangganView: React.FC<Props> = ({
                           KK Bayar Kurang (&lt; Tarif):
                         </td>
                         <td colSpan={middleColsSpan} className="border-r border-amber-100 bg-amber-50/50"></td>
-                        {monthlyKurangCounts.map((cnt, mIdx) => (
-                          <td
-                            key={mIdx}
-                            className="px-2 py-2 text-center font-mono text-[11px] text-amber-800 font-bold border-r border-amber-100 bg-amber-50/30"
-                          >
-                            {cnt > 0 ? `${cnt} KK` : '-'}
-                          </td>
-                        ))}
+                        {visibleMonthNumbers.map(mNum => {
+                          const cnt = monthlyKurangCounts[mNum - 1] || 0;
+                          return (
+                            <td
+                              key={mNum}
+                              className="px-2 py-2 text-center font-mono text-[11px] text-amber-800 font-bold border-r border-amber-100 bg-amber-50/30"
+                            >
+                              {cnt > 0 ? `${cnt} KK` : '-'}
+                            </td>
+                          );
+                        })}
                         <td className="px-3 py-2 text-right font-mono text-xs font-bold text-amber-900 border-r border-amber-200 bg-amber-100/70">
-                          {grandTotalKurangKK} KK
+                          {footKurangVal} KK
                         </td>
                         <td className="px-2 py-2 text-center text-[10px] text-amber-800 font-medium bg-amber-50/50">
                           Kurang Tarif
@@ -2028,16 +2179,19 @@ export const PelangganView: React.FC<Props> = ({
                           KK Belum Bayar (Nunggak):
                         </td>
                         <td colSpan={middleColsSpan} className="border-r border-rose-100 bg-rose-50/50"></td>
-                        {monthlyBelumBayarCounts.map((cnt, mIdx) => (
-                          <td
-                            key={mIdx}
-                            className="px-2 py-2 text-center font-mono text-[11px] text-rose-700 font-bold border-r border-rose-100 bg-rose-50/30"
-                          >
-                            {cnt > 0 ? `${cnt} KK` : '-'}
-                          </td>
-                        ))}
+                        {visibleMonthNumbers.map(mNum => {
+                          const cnt = monthlyBelumBayarCounts[mNum - 1] || 0;
+                          return (
+                            <td
+                              key={mNum}
+                              className="px-2 py-2 text-center font-mono text-[11px] text-rose-700 font-bold border-r border-rose-100 bg-rose-50/30"
+                            >
+                              {cnt > 0 ? `${cnt} KK` : '-'}
+                            </td>
+                          );
+                        })}
                         <td className="px-3 py-2 text-right font-mono text-xs font-bold text-rose-900 border-r border-rose-200 bg-rose-100/70">
-                          {grandTotalBelumBayarKK} KK
+                          {footBelumBayarVal} KK
                         </td>
                         <td className="px-2 py-2 text-center text-[10px] text-rose-800 font-medium bg-rose-50/50">
                           Nunggak
@@ -2051,16 +2205,19 @@ export const PelangganView: React.FC<Props> = ({
                           Total Warga Setor Iuran (KK):
                         </td>
                         <td colSpan={middleColsSpan} className="border-r border-slate-200 bg-white"></td>
-                        {monthlyPayerCounts.map((cnt, mIdx) => (
-                          <td
-                            key={mIdx}
-                            className="px-2 py-2 text-center font-mono text-[11px] text-slate-800 font-bold border-r border-slate-200"
-                          >
-                            {cnt > 0 ? `${cnt} KK` : '-'}
-                          </td>
-                        ))}
+                        {visibleMonthNumbers.map(mNum => {
+                          const cnt = monthlyPayerCounts[mNum - 1] || 0;
+                          return (
+                            <td
+                              key={mNum}
+                              className="px-2 py-2 text-center font-mono text-[11px] text-slate-800 font-bold border-r border-slate-200"
+                            >
+                              {cnt > 0 ? `${cnt} KK` : '-'}
+                            </td>
+                          );
+                        })}
                         <td className="px-3 py-2 text-right font-mono text-xs font-bold text-slate-800 border-r border-slate-200 bg-slate-100/70">
-                          {grandTotalPayers} KK
+                          {footPayersVal} KK
                         </td>
                         <td className="px-2 py-2 text-center text-[10px] text-slate-500 font-medium">
                           Ada Setoran
@@ -2074,19 +2231,22 @@ export const PelangganView: React.FC<Props> = ({
                           Target Tagihan (Rp):
                         </td>
                         <td colSpan={middleColsSpan} className="border-r border-slate-200 bg-slate-50"></td>
-                        {monthlyTargets.map((tgt, mIdx) => (
-                          <td
-                            key={mIdx}
-                            className="px-2 py-2 text-center font-mono text-[11px] text-slate-600 border-r border-slate-200 tabular-nums"
-                          >
-                            {formatRupiah(tgt, false)}
-                          </td>
-                        ))}
+                        {visibleMonthNumbers.map(mNum => {
+                          const tgt = monthlyTargets[mNum - 1] || 0;
+                          return (
+                            <td
+                              key={mNum}
+                              className="px-2 py-2 text-center font-mono text-[11px] text-slate-600 border-r border-slate-200 tabular-nums"
+                            >
+                              {formatRupiah(tgt, false)}
+                            </td>
+                          );
+                        })}
                         <td className="px-3 py-2 text-right font-mono text-xs font-bold text-slate-700 border-r border-slate-200 tabular-nums">
-                          {formatRupiah(grandTotalTarget, true)}
+                          {formatRupiah(footTargetVal, true)}
                         </td>
                         <td className="px-2 py-2 text-center text-[10px] text-slate-600 font-semibold">
-                          Target 1 Thn
+                          {isSingleMonthView ? 'Target Bln' : 'Target 1 Thn'}
                         </td>
                       </tr>
 
@@ -2097,31 +2257,34 @@ export const PelangganView: React.FC<Props> = ({
                           % Realisasi Capaian:
                         </td>
                         <td colSpan={middleColsSpan} className="border-r border-teal-800 bg-teal-900"></td>
-                        {monthlyPcts.map((pct, mIdx) => (
-                          <td
-                            key={mIdx}
-                            className="px-2 py-2.5 text-center font-mono text-[11px] font-bold border-r border-teal-800"
-                          >
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] ${
-                                pct >= 90
-                                  ? 'bg-emerald-500 text-slate-950 font-black'
-                                  : pct >= 60
-                                  ? 'bg-lime-400 text-slate-950 font-bold'
-                                  : pct >= 30
-                                  ? 'bg-amber-400 text-slate-950 font-bold'
-                                  : 'bg-teal-800 text-teal-200'
-                              }`}
+                        {visibleMonthNumbers.map(mNum => {
+                          const pct = monthlyPcts[mNum - 1] || 0;
+                          return (
+                            <td
+                              key={mNum}
+                              className="px-2 py-2.5 text-center font-mono text-[11px] font-bold border-r border-teal-800"
                             >
-                              {pct > 0 ? `${formatNumberID(pct, 0)}%` : '-'}
-                            </span>
-                          </td>
-                        ))}
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] ${
+                                  pct >= 90
+                                    ? 'bg-emerald-500 text-slate-950 font-black'
+                                    : pct >= 60
+                                    ? 'bg-lime-400 text-slate-950 font-bold'
+                                    : pct >= 30
+                                    ? 'bg-amber-400 text-slate-950 font-bold'
+                                    : 'bg-teal-800 text-teal-200'
+                                }`}
+                              >
+                                {pct > 0 ? `${formatNumberID(pct, 0)}%` : '-'}
+                              </span>
+                            </td>
+                          );
+                        })}
                         <td className="px-3 py-2.5 text-right font-mono text-xs font-black text-amber-300 border-r border-teal-800 tabular-nums bg-teal-950">
-                          {formatNumberID(grandTotalPct, 1)}%
+                          {formatNumberID(footPctVal, 1)}%
                         </td>
                         <td className="px-2 py-2.5 text-center text-[10px] text-amber-200 bg-teal-950 font-bold">
-                          Capaian Thn
+                          {isSingleMonthView ? 'Capaian Bln' : 'Capaian Thn'}
                         </td>
                       </tr>
                     </tfoot>
@@ -2250,8 +2413,8 @@ export const PelangganView: React.FC<Props> = ({
         }
         subtitle={activeOPS.nama}
         defaultYear={activeSubTab === 'matriks' ? matriksYear : selectedYear}
-        defaultStartMonth={1}
-        defaultEndMonth={12}
+        defaultStartMonth={activeSubTab === 'matriks' && matriksMonthFilter !== 'all' ? matriksMonthFilter : 1}
+        defaultEndMonth={activeSubTab === 'matriks' && matriksMonthFilter !== 'all' ? matriksMonthFilter : 12}
         getPreviewCount={period =>
           activeSubTab === 'daftar'
             ? {
