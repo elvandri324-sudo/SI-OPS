@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { TransaksiPengangkutan, OPSProfile } from '../types/ops';
-import { formatNumberID, downloadCSV, MONTH_NAMES_ID, getDefaultArmadaOPS } from '../utils/format';
+import { formatNumberID, downloadCSV, MONTH_NAMES_ID, getDefaultArmadaOPS, getDefaultDensitasOPS } from '../utils/format';
 import { downloadPDF } from '../utils/pdfExport';
 import {
   Truck,
@@ -474,46 +474,78 @@ export const PengangkutanView: React.FC<Props> = ({
         ],
       });
     } else {
+      const formatDensVal = (val: number) =>
+        Number.isInteger(val) ? formatNumberID(val, 0) : formatNumberID(val, 2);
+      const getRowOpsDens = (it: TransaksiPengangkutan) => {
+        const itemOps = opsList.find(o => o.id === it.opsId) || activeOPS;
+        return getDefaultDensitasOPS(itemOps);
+      };
+      const activeDens = getDefaultDensitasOPS(activeOPS);
+      const densitasSubtitlePart =
+        activeOPS.id !== 'all'
+          ? ` | Densitas: Org ${formatDensVal(activeDens.organik)} kg/m³, Anorg ${formatDensVal(activeDens.anorganik)} kg/m³`
+          : '';
+
       const headers = [
         'No',
         'Tanggal Kegiatan',
         'KK Terlayani',
         'Dimensi Bak (P×L)',
         'Tinggi Org (cm)',
+        'Dens Org (kg/m³)',
         'Vol Org (m³)',
         'Berat Org (kg)',
         'Tinggi Anorg (cm)',
+        'Dens Anorg (kg/m³)',
         'Vol Anorg (m³)',
         'Berat Anorg (kg)',
         'Total Berat (kg)',
         'Armada',
       ];
-      const rows = exportList.map((it, idx) => [
-        idx + 1,
-        it.hariTanggalLabel || it.tanggal,
-        it.pelangganTerlayani || 0,
-        it.metodeUkur === 'karung'
-          ? 'Karung'
-          : `${it.panjangBakCm || 190}×${it.lebarBakCm || 120} cm`,
-        it.metodeUkur === 'karung'
-          ? `${it.karungOrganik || 0} Krg`
-          : it.metodeOrganik === 'timbang'
-          ? 'Timbang'
-          : it.ketinggianOrganikCm || 0,
-        formatNumberID(it.volumeOrganikM3 || 0, 2),
-        formatNumberID(it.beratOrganikKg || 0, 1),
-        it.metodeUkur === 'karung'
-          ? `${it.karungAnorganik || 0} Krg`
-          : it.metodeAnorganik === 'timbang'
-          ? 'Timbang'
-          : it.metodeAnorganik === 'karung'
-          ? `${it.karungAnorganik || 0} Krg`
-          : it.ketinggianAnorganikCm || 0,
-        formatNumberID(it.volumeAnorganikM3 || 0, 2),
-        formatNumberID(it.beratAnorganikKg || 0, 1),
-        formatNumberID((it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0), 1),
-        it.armada || resolveArmada(it),
-      ]);
+      const rows = exportList.map((it, idx) => {
+        const rowDefDens = getRowOpsDens(it);
+        const isAnorgKrgRow =
+          it.metodeUkur === 'karung' ||
+          it.metodeAnorganik === 'karung' ||
+          (it.metodeAnorganik !== 'timbang' && (it.karungAnorganik || 0) > 0 && !(it.ketinggianAnorganikCm || 0));
+
+        return [
+          idx + 1,
+          it.hariTanggalLabel || it.tanggal,
+          it.pelangganTerlayani || 0,
+          it.metodeUkur === 'karung'
+            ? 'Karung'
+            : `${it.panjangBakCm || 190}×${it.lebarBakCm || 120} cm`,
+          it.metodeUkur === 'karung'
+            ? `${it.karungOrganik || 0} Krg`
+            : it.metodeOrganik === 'timbang'
+            ? 'Timbang'
+            : it.ketinggianOrganikCm || 0,
+          it.metodeUkur === 'karung'
+            ? `${it.beratRataKarungOrganik || 15} kg/krg`
+            : it.metodeOrganik === 'timbang'
+            ? 'Timbang'
+            : formatDensVal(it.densitasOrganik || rowDefDens.organik),
+          formatNumberID(it.volumeOrganikM3 || 0, 2),
+          formatNumberID(it.beratOrganikKg || 0, 1),
+          it.metodeUkur === 'karung'
+            ? `${it.karungAnorganik || 0} Krg`
+            : it.metodeAnorganik === 'timbang'
+            ? 'Timbang'
+            : isAnorgKrgRow
+            ? `${it.karungAnorganik || 0} Krg`
+            : it.ketinggianAnorganikCm || 0,
+          isAnorgKrgRow
+            ? `${it.beratRataKarungAnorganik || 12} kg/krg`
+            : it.metodeAnorganik === 'timbang'
+            ? 'Timbang'
+            : formatDensVal(it.densitasAnorganik || rowDefDens.anorganik),
+          formatNumberID(it.volumeAnorganikM3 || 0, 2),
+          formatNumberID(it.beratAnorganikKg || 0, 1),
+          formatNumberID((it.beratOrganikKg || 0) + (it.beratAnorganikKg || 0), 1),
+          it.armada || resolveArmada(it),
+        ];
+      });
       const totalVolOrg = exportList.reduce((s, it) => s + (it.volumeOrganikM3 || 0), 0);
       const totalVolAnorg = exportList.reduce((s, it) => s + (it.volumeAnorganikM3 || 0), 0);
 
@@ -524,9 +556,11 @@ export const PengangkutanView: React.FC<Props> = ({
           `${expAvgPelanggan} KK (Rata²)`,
           '-',
           '-',
+          activeOPS.id !== 'all' ? formatDensVal(activeDens.organik) : '-',
           `${formatNumberID(totalVolOrg, 2)} m³`,
           `${formatNumberID(expBeratOrganik, 1)} kg`,
           '-',
+          activeOPS.id !== 'all' ? formatDensVal(activeDens.anorganik) : '-',
           `${formatNumberID(totalVolAnorg, 2)} m³`,
           `${formatNumberID(expBeratAnorganik, 1)} kg`,
           `${formatNumberID(expBeratSemua, 1)} kg`,
@@ -537,7 +571,7 @@ export const PengangkutanView: React.FC<Props> = ({
       downloadPDF({
         filename: `Data_Sampah_${activeOPS.kode}_${period.fileSuffix}.pdf`,
         title: `LAPORAN TRANSAKSI PENGANGKUTAN SAMPAH OPS`,
-        subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${periodLabel}`,
+        subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${periodLabel}${densitasSubtitlePart}`,
         opsName: activeOPS.nama,
         orientation: 'landscape',
         summaryItems: [
