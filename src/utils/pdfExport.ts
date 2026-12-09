@@ -31,6 +31,7 @@ export interface ExportPDFOptions {
   footRows?: (string | number)[][];
   extraTables?: PDFExtraTable[];
   footerNotes?: string[];
+  columnStyles?: Record<number, { cellWidth?: number; halign?: 'left' | 'center' | 'right' }>;
   ketuaName?: string;
   adminName?: string;
   kepalaNegeriName?: string;
@@ -63,6 +64,7 @@ export function downloadPDF(options: ExportPDFOptions): void {
     footRows = [],
     extraTables = [],
     footerNotes = [],
+    columnStyles,
     ketuaName,
     adminName,
     kepalaNegeriName,
@@ -266,17 +268,31 @@ export function downloadPDF(options: ExportPDFOptions): void {
 
     const colCount = headers.length;
     const tableFontSize =
-      colCount > 17 ? 5.8 : colCount > 14 ? 6.2 : colCount > 10 ? 7.2 : 8.5;
+      colCount > 17 ? 5.6 : colCount > 14 ? 6.2 : colCount > 10 ? 7.0 : 8.5;
     const cellPadding =
-      colCount > 17 ? 1.2 : colCount > 14 ? 1.4 : colCount > 10 ? 1.8 : 2.3;
+      colCount > 17
+        ? { top: 1.3, right: 0.85, bottom: 1.3, left: 0.85 }
+        : colCount > 14
+        ? { top: 1.4, right: 1.0, bottom: 1.4, left: 1.0 }
+        : colCount > 10
+        ? { top: 1.7, right: 1.3, bottom: 1.7, left: 1.3 }
+        : 2.3;
 
     const isMainTableLast = extraTables.length === 0;
-    const lockedColStyles: Record<number, { cellWidth: number }> | undefined =
+    const lockedColStyles:
+      | Record<number, { cellWidth?: number; halign?: 'left' | 'center' | 'right' }>
+      | undefined =
       passOpts.lockedColWidths && passOpts.lockedColWidths.length > 0
         ? passOpts.lockedColWidths.reduce((acc, w, idx) => {
-            if (w > 0) acc[idx] = { cellWidth: w };
+            const customHalign = columnStyles?.[idx]?.halign;
+            if (w > 0 || customHalign) {
+              acc[idx] = {
+                ...(w > 0 ? { cellWidth: w } : {}),
+                ...(customHalign ? { halign: customHalign } : {}),
+              };
+            }
             return acc;
-          }, {} as Record<number, { cellWidth: number }>)
+          }, {} as Record<number, { cellWidth?: number; halign?: 'left' | 'center' | 'right' }>)
         : undefined;
 
     let capturedColWidths: number[] = [];
@@ -284,7 +300,11 @@ export function downloadPDF(options: ExportPDFOptions): void {
     let lastTableEndPage = 1;
     let lastTableRowsCount = rows.length;
 
-    const commonTableStyle = (fontSize: number, padding: number) => ({
+    const commonTableStyle = (
+      fontSize: number,
+      padding: number | { top: number; right: number; bottom: number; left: number }
+    ) => ({
+      tableWidth: pageWidth - marginX * 2,
       margin: { left: marginX, right: marginX, bottom: 14 },
       styles: {
         fontSize,
@@ -293,6 +313,7 @@ export function downloadPDF(options: ExportPDFOptions): void {
         lineWidth: 0.15,
         textColor: [30, 41, 59] as [number, number, number],
         valign: 'middle' as const,
+        overflow: 'linebreak' as const,
       },
       headStyles: {
         fillColor: [15, 118, 110] as [number, number, number], // Teal-700
@@ -316,12 +337,14 @@ export function downloadPDF(options: ExportPDFOptions): void {
       tRows: (string | number)[][],
       tFootRows: (string | number)[][],
       tFontSize: number,
-      tCellPadding: number,
-      isLastTable: boolean
+      tCellPadding: number | { top: number; right: number; bottom: number; left: number },
+      isLastTable: boolean,
+      tColumnStyles?: Record<number, { cellWidth?: number; halign?: 'left' | 'center' | 'right' }>
     ) => {
       const headData = [tHeaders.map(h => String(h ?? ''))];
       const footData = tFootRows.length > 0 ? tFootRows.map(r => r.map(c => String(c ?? ''))) : undefined;
       const baseStyle = commonTableStyle(tFontSize, tCellPadding);
+      const effectiveColStyles = lockedColStyles || tColumnStyles;
 
       if (isLastTable) {
         lastTableRowsCount = tRows.length;
@@ -341,7 +364,7 @@ export function downloadPDF(options: ExportPDFOptions): void {
           startY: tStartY,
           head: headData,
           body: tRows.slice(0, splitAt).map(r => r.map(c => String(c ?? ''))),
-          columnStyles: lockedColStyles,
+          columnStyles: effectiveColStyles,
           ...baseStyle,
         });
 
@@ -353,7 +376,7 @@ export function downloadPDF(options: ExportPDFOptions): void {
           body: tRows.slice(splitAt).map(r => r.map(c => String(c ?? ''))),
           foot: footData,
           showFoot: 'lastPage',
-          columnStyles: lockedColStyles,
+          columnStyles: effectiveColStyles,
           ...baseStyle,
         });
       } else {
@@ -363,6 +386,7 @@ export function downloadPDF(options: ExportPDFOptions): void {
           body: tRows.map(r => r.map(c => String(c ?? ''))),
           foot: footData,
           showFoot: 'lastPage',
+          columnStyles: effectiveColStyles,
           ...baseStyle,
           didDrawCell: isLastTable
             ? data => {
@@ -391,7 +415,8 @@ export function downloadPDF(options: ExportPDFOptions): void {
       footRows,
       tableFontSize,
       cellPadding,
-      isMainTableLast
+      isMainTableLast,
+      columnStyles
     );
 
     // Extra tables if any

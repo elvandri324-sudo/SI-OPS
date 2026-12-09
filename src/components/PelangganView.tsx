@@ -560,6 +560,45 @@ export const PelangganView: React.FC<Props> = ({
         }, 0)
       );
 
+      const monthlyCustomerStats = monthNumbers.map(mNum => {
+        let targetCount = 0;
+        let payingCount = 0;
+        filteredPelanggan.forEach(p => {
+          if (!isPelangganTargetDiBulan(p, yearToUse, mNum)) return;
+          targetCount++;
+          const paidInM = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`)?.jumlah || 0;
+          if (paidInM > 0) {
+            payingCount++;
+            return;
+          }
+          // Cek apakah sudah tercover pembayaran rapel/lunas s.d. bulan mNum atau lunas setahun
+          let paidUpToM = 0;
+          let targetUpToM = 0;
+          for (let m = 1; m <= mNum; m++) {
+            paidUpToM += paymentMap.get(`${p.id}_${yearToUse}_${m}`)?.jumlah || 0;
+            if (isPelangganTargetDiBulan(p, yearToUse, m)) {
+              targetUpToM += getTarifPelangganBulan(p, yearToUse, m);
+            }
+          }
+          let paidYear = paidUpToM;
+          for (let m = mNum + 1; m <= 12; m++) {
+            paidYear += paymentMap.get(`${p.id}_${yearToUse}_${m}`)?.jumlah || 0;
+          }
+          const targetYear = hitungTargetTagihanPelangganSetahun(p, yearToUse);
+          if (
+            (targetUpToM > 0 && paidUpToM >= targetUpToM) ||
+            (targetYear > 0 && paidYear >= targetYear)
+          ) {
+            payingCount++;
+          }
+        });
+        return {
+          targetCount,
+          payingCount,
+          pct: targetCount > 0 ? (payingCount / targetCount) * 100 : 0,
+        };
+      });
+
       const grandTotalRealisasi = monthlyTotals.reduce((s, a) => s + a, 0);
       const grandTotalTarget = monthlyTargets.reduce((s, a) => s + a, 0);
       const grandTotalPct = grandTotalTarget > 0 ? (grandTotalRealisasi / grandTotalTarget) * 100 : 0;
@@ -694,18 +733,20 @@ export const PelangganView: React.FC<Props> = ({
           'TOTAL REALISASI',
           isMultiMonth ? monthlyTotals.map(v => formatNumberID(v, 0)) : [],
           formatRupiah(grandTotalRealisasi, false),
-          ''
+          '-'
         ),
         buildFootRow(
           isFullYearRange ? 'TARGET TAGIHAN SETAHUN' : 'TARGET TAGIHAN PERIODE',
           isMultiMonth ? monthlyTargets.map(v => formatNumberID(v, 0)) : [],
           formatRupiah(grandTotalTarget, false),
-          ''
+          '-'
         ),
         buildFootRow(
           'TOTAL TUNGGAKAN',
-          isMultiMonth ? monthNumbers.map(() => '') : [],
-          '',
+          isMultiMonth
+            ? monthNumbers.map((_, i) => formatNumberID(Math.max(0, monthlyTargets[i] - monthlyTotals[i]), 0))
+            : [],
+          '-',
           formatRupiah(grandTotalTunggakan, false)
         ),
         buildFootRow(
@@ -718,15 +759,74 @@ export const PelangganView: React.FC<Props> = ({
               )
             : [],
           `${formatNumberID(grandTotalPct, 1)}%`,
-          ''
+          '-'
         ),
         buildFootRow(
           '% CAPAIAN REALISASI (PELANGGAN BAYAR)',
-          isMultiMonth ? monthNumbers.map(() => '') : [],
+          isMultiMonth
+            ? monthlyCustomerStats.map(st =>
+                st.targetCount > 0 ? `${formatNumberID(st.pct, 1)}%` : '-'
+              )
+            : [],
           `${formatNumberID(pelangganBayarPct, 1)}%`,
-          `${numeratorPelanggan} / ${denominatorPelanggan} KK`
+          `${numeratorPelanggan}/${denominatorPelanggan} KK`
         ),
       ];
+
+      // Auto-select Portrait jika jumlah kolom & rentang bulan masih muat rapi di kertas Portrait (186mm usable)
+      const regWidthPortrait = regionalHeaders.reduce(
+        (s, h) => s + (h === 'RT' ? 7 : h === 'Sektor' ? 13 : 12),
+        0
+      );
+      const minFixedPortraitW = 7 + 34 + 11 + regWidthPortrait + (isMultiMonth ? 12 : 16) + 19 + 20;
+      const fitsPortrait =
+        !isMultiMonth || minFixedPortraitW + monthNumbers.length * 13.2 <= 186;
+      const exportOrientation: 'portrait' | 'landscape' = fitsPortrait ? 'portrait' : 'landscape';
+
+      const usableW = exportOrientation === 'portrait' ? 186 : 273;
+      const columnStyles: Record<
+        number,
+        { cellWidth?: number; halign?: 'left' | 'center' | 'right' }
+      > = {};
+
+      const noW = 7;
+      const statusW = 11;
+      const regWidths = regionalHeaders.map(h =>
+        h === 'RT' ? 7 : h === 'Sektor' ? (exportOrientation === 'portrait' ? 13 : 14) : 12
+      );
+      const regTotalW = regWidths.reduce((s, w) => s + w, 0);
+      const tarifW = isMultiMonth ? (exportOrientation === 'portrait' ? 12 : 13) : 18;
+      const totalBayarW = isMultiMonth ? (exportOrientation === 'portrait' ? 19 : 21) : 26;
+      const tunggakanW = isMultiMonth ? (exportOrientation === 'portrait' ? 20 : 22) : 26;
+      const fixedNonNameW = noW + statusW + regTotalW + tarifW + totalBayarW + tunggakanW;
+      const remainingW = usableW - fixedNonNameW;
+
+      let nameW = remainingW;
+      let monthColW = 0;
+      if (isMultiMonth) {
+        const minNameW = exportOrientation === 'portrait' ? 35 : 40;
+        const maxMonthW = exportOrientation === 'portrait' ? 22 : 24;
+        const minMonthW = exportOrientation === 'portrait' ? 13.2 : 12.6;
+        const rawMonthW = Math.floor(((remainingW - minNameW) / monthNumbers.length) * 10) / 10;
+        monthColW = Math.min(maxMonthW, Math.max(minMonthW, rawMonthW));
+        nameW = Math.max(30, Math.round((remainingW - monthColW * monthNumbers.length) * 10) / 10);
+      }
+
+      let colIdx = 0;
+      columnStyles[colIdx++] = { cellWidth: noW, halign: 'center' };
+      columnStyles[colIdx++] = { cellWidth: nameW, halign: 'left' };
+      columnStyles[colIdx++] = { cellWidth: statusW, halign: 'center' };
+      regWidths.forEach(w => {
+        columnStyles[colIdx++] = { cellWidth: w, halign: 'center' };
+      });
+      columnStyles[colIdx++] = { cellWidth: tarifW, halign: 'right' };
+      if (isMultiMonth) {
+        monthNumbers.forEach(() => {
+          columnStyles[colIdx++] = { cellWidth: monthColW, halign: 'center' };
+        });
+      }
+      columnStyles[colIdx++] = { cellWidth: totalBayarW, halign: 'right' };
+      columnStyles[colIdx++] = { cellWidth: tunggakanW, halign: 'right' };
 
       const footerNotes = isMultiMonth
         ? [
@@ -739,7 +839,7 @@ export const PelangganView: React.FC<Props> = ({
         title: `LAPORAN PEMBAYARAN IURAN WARGA (${period.periodLabel.toUpperCase()})`,
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${period.periodLabel}`,
         opsName: activeOPS.nama,
-        orientation: isMultiMonth ? 'landscape' : 'portrait',
+        orientation: exportOrientation,
         summaryItems: [
           { label: `Total Realisasi (${period.periodLabel})`, value: formatRupiah(grandTotalRealisasi, false) },
           { label: isFullYearRange ? 'Target Tagihan Setahun' : 'Target Tagihan Periode', value: formatRupiah(grandTotalTarget, false) },
@@ -753,6 +853,7 @@ export const PelangganView: React.FC<Props> = ({
         rows,
         footRows,
         footerNotes,
+        columnStyles,
       });
     }
   };
