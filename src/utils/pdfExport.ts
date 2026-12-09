@@ -30,6 +30,7 @@ export interface ExportPDFOptions {
   rows: (string | number)[][];
   footRows?: (string | number)[][];
   extraTables?: PDFExtraTable[];
+  footerNotes?: string[];
   ketuaName?: string;
   adminName?: string;
   kepalaNegeriName?: string;
@@ -61,6 +62,7 @@ export function downloadPDF(options: ExportPDFOptions): void {
     rows,
     footRows = [],
     extraTables = [],
+    footerNotes = [],
     ketuaName,
     adminName,
     kepalaNegeriName,
@@ -159,6 +161,28 @@ export function downloadPDF(options: ExportPDFOptions): void {
     /** Lebar kolom hasil pengukuran pass pertama agar tabel yang dipisah tetap sejajar sempurna */
     lockedColWidths?: number[];
   }
+
+  const prepareFooterNoteLines = (doc: jsPDF, pageWidth: number, marginX: number) => {
+    if (!footerNotes || footerNotes.length === 0) {
+      return { lines: [] as string[], topGap: 0, boxHeight: 0, totalHeight: 0 };
+    }
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    const maxNoteW = pageWidth - marginX * 2 - 8;
+    const lines: string[] = [];
+    footerNotes.forEach(note => {
+      if (note && note.trim()) {
+        const wrapped = doc.splitTextToSize(note.trim(), maxNoteW) as string[];
+        lines.push(...wrapped);
+      }
+    });
+    if (lines.length === 0) {
+      return { lines, topGap: 0, boxHeight: 0, totalHeight: 0 };
+    }
+    const topGap = 4;
+    const boxHeight = lines.length * 4.2 + 4.5;
+    return { lines, topGap, boxHeight, totalHeight: topGap + boxHeight };
+  };
 
   interface RenderPassResult {
     doc: jsPDF;
@@ -399,7 +423,11 @@ export function downloadPDF(options: ExportPDFOptions): void {
     });
 
     const lastTableY = (doc as any).lastAutoTable?.finalY || currentY + 20;
-    const sigFitsOnLastPage = lastTableY + sigTopGap + sigBlockHeight <= pageHeight - bottomFooterSafeMargin;
+    const noteMetrics = prepareFooterNoteLines(doc, pageWidth, marginX);
+    const effectiveSigTopGap = noteMetrics.lines.length > 0 ? 7 : sigTopGap;
+    const sigFitsOnLastPage =
+      lastTableY + noteMetrics.totalHeight + effectiveSigTopGap + sigBlockHeight <=
+      pageHeight - bottomFooterSafeMargin;
 
     let lastTableRowsOnFinalPage = 0;
     bodyRowPageMap.forEach(pageNum => {
@@ -461,8 +489,31 @@ export function downloadPDF(options: ExportPDFOptions): void {
   const { doc, pageWidth, pageHeight, lastTableY } = finalRender;
   const marginX = 12;
 
+  // Optional Footer Notes below the last table (e.g. density explanations)
+  const noteMetrics = prepareFooterNoteLines(doc, pageWidth, marginX);
+  let afterNotesY = lastTableY;
+  if (noteMetrics.lines.length > 0) {
+    let noteY = lastTableY + noteMetrics.topGap;
+    if (noteY + noteMetrics.boxHeight > pageHeight - bottomFooterSafeMargin) {
+      doc.addPage();
+      noteY = 16;
+    }
+    const noteBoxW = pageWidth - marginX * 2;
+    doc.setFillColor(240, 253, 250); // Teal-50
+    doc.setDrawColor(153, 246, 228); // Teal-200
+    doc.roundedRect(marginX, noteY, noteBoxW, noteMetrics.boxHeight, 1.5, 1.5, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(15, 118, 110); // Teal-700
+    noteMetrics.lines.forEach((line, idx) => {
+      doc.text(line, marginX + 4, noteY + 5 + idx * 4.2);
+    });
+    afterNotesY = noteY + noteMetrics.boxHeight;
+  }
+
   // Signature Block
-  let sigY = lastTableY + sigTopGap;
+  let sigY = afterNotesY + (noteMetrics.lines.length > 0 ? 7 : sigTopGap);
 
   if (sigY + sigBlockHeight > pageHeight - bottomFooterSafeMargin) {
     doc.addPage();
