@@ -391,6 +391,125 @@ export const PengangkutanView: React.FC<Props> = ({
       expAvgPelanggan = exportList.length > 0 ? Math.round(expTotalPelanggan / exportList.length) : 0;
     }
 
+    const formatDensVal = (val: number) =>
+      Number.isInteger(val) ? formatNumberID(val, 0) : formatNumberID(val, 2);
+    const getRowOpsObj = (it: TransaksiPengangkutan) =>
+      opsList.find(o => o.id === it.opsId) || activeOPS;
+    const getRowOpsDens = (it: TransaksiPengangkutan) =>
+      getDefaultDensitasOPS(getRowOpsObj(it));
+    const getOpsDefaultKarung = (opsObj: OPSProfile) => {
+      const idLower = String(opsObj?.id || '').toLowerCase();
+      const namaLower = String(opsObj?.nama || '').toLowerCase();
+      const isOpsRhun = idLower.includes('rhun') || namaLower.includes('rhun');
+      const isOpsOuw = idLower.includes('ouw') || namaLower.includes('ouw');
+      return {
+        campur: opsObj?.beratRataKarungCampurDefault || 20,
+        organik: opsObj?.beratRataKarungOrganikDefault || (isOpsRhun ? 15 : 25),
+        anorganik: opsObj?.beratRataKarungAnorganikDefault || (isOpsOuw ? 3.4 : 12),
+      };
+    };
+
+    const buildPengangkutanFooterNotes = (preferKarungFirst: boolean): string[] => {
+      let densitasNote = '';
+      let karungNote = '';
+
+      if (activeOPS.id !== 'all') {
+        const activeDens = getDefaultDensitasOPS(activeOPS);
+        const orgBakVals = Array.from(
+          new Set(
+            exportList
+              .filter(it => it.metodeUkur !== 'karung' && it.metodeOrganik !== 'timbang')
+              .map(it => it.densitasOrganik || getRowOpsDens(it).organik)
+          )
+        );
+        const anorgBakVals = Array.from(
+          new Set(
+            exportList
+              .filter(
+                it =>
+                  it.metodeUkur !== 'karung' &&
+                  it.metodeAnorganik !== 'karung' &&
+                  it.metodeAnorganik !== 'timbang' &&
+                  !((it.karungAnorganik || 0) > 0 && !(it.ketinggianAnorganikCm || 0))
+              )
+              .map(it => it.densitasAnorganik || getRowOpsDens(it).anorganik)
+          )
+        );
+        const orgDisplay = (orgBakVals.length > 0 ? orgBakVals : [activeDens.organik])
+          .map(v => `${formatDensVal(v)} kg/m³`)
+          .join(' / ');
+        const anorgDisplay = (anorgBakVals.length > 0 ? anorgBakVals : [activeDens.anorganik])
+          .map(v => `${formatDensVal(v)} kg/m³`)
+          .join(' / ');
+        densitasNote = `Keterangan Densitas (${activeOPS.nama}):  Sampah Organik = ${orgDisplay}   |   Sampah Anorganik = ${anorgDisplay}`;
+
+        const defKrg = getOpsDefaultKarung(activeOPS);
+        const karungVariantMap = new Map<
+          string,
+          { armada: string; campur: number; organik: number; anorganik: number }
+        >();
+        exportList.forEach(it => {
+          const usesKarung =
+            it.metodeUkur === 'karung' ||
+            it.metodeAnorganik === 'karung' ||
+            (it.karungCampur || 0) > 0 ||
+            (it.karungOrganik || 0) > 0 ||
+            (it.karungAnorganik || 0) > 0;
+          if (!usesKarung) return;
+          const arm = it.armada || resolveArmada(it) || 'Armada';
+          const cmp = it.beratRataKarungCampur || defKrg.campur;
+          const org = it.beratRataKarungOrganik || defKrg.organik;
+          const anorg = it.beratRataKarungAnorganik || defKrg.anorganik;
+          const key = `${arm}|${cmp}|${org}|${anorg}`;
+          if (!karungVariantMap.has(key)) {
+            karungVariantMap.set(key, { armada: arm, campur: cmp, organik: org, anorganik: anorg });
+          }
+        });
+
+        const variants = Array.from(karungVariantMap.values());
+        if (variants.length === 0) {
+          karungNote = `Keterangan Berat per Karung (${activeOPS.nama}):  Campur = ${formatDensVal(defKrg.campur)} kg/krg   |   Organik = ${formatDensVal(defKrg.organik)} kg/krg   |   Anorganik = ${formatDensVal(defKrg.anorganik)} kg/krg`;
+        } else {
+          const uniqueTuples = new Set(
+            variants.map(v => `${v.campur}|${v.organik}|${v.anorganik}`)
+          );
+          if (uniqueTuples.size === 1) {
+            const v = variants[0];
+            karungNote = `Keterangan Berat per Karung (${activeOPS.nama}):  Campur = ${formatDensVal(v.campur)} kg/krg   |   Organik = ${formatDensVal(v.organik)} kg/krg   |   Anorganik = ${formatDensVal(v.anorganik)} kg/krg`;
+          } else {
+            const parts = variants.map(
+              v =>
+                `${v.armada} (Campur: ${formatDensVal(v.campur)} kg/krg, Organik: ${formatDensVal(v.organik)} kg/krg, Anorganik: ${formatDensVal(v.anorganik)} kg/krg)`
+            );
+            karungNote = `Keterangan Berat per Karung (${activeOPS.nama}):  ${parts.join('   |   ')}`;
+          }
+        }
+      } else {
+        const opsIdsInExport = Array.from(new Set(exportList.map(it => it.opsId).filter(Boolean)));
+        const targetOpsList =
+          opsIdsInExport.length > 0
+            ? opsList.filter(o => opsIdsInExport.includes(o.id))
+            : opsList;
+        if (targetOpsList.length > 0) {
+          const opsDensParts = targetOpsList.map(o => {
+            const d = getDefaultDensitasOPS(o);
+            return `${o.nama} (Org: ${formatDensVal(d.organik)} kg/m³, Anorg: ${formatDensVal(d.anorganik)} kg/m³)`;
+          });
+          densitasNote = `Keterangan Densitas:  ${opsDensParts.join('   |   ')}`;
+
+          const opsKarungParts = targetOpsList.map(o => {
+            const k = getOpsDefaultKarung(o);
+            return `${o.nama} (Campur: ${formatDensVal(k.campur)}, Org: ${formatDensVal(k.organik)}, Anorg: ${formatDensVal(k.anorganik)} kg/krg)`;
+          });
+          karungNote = `Keterangan Berat per Karung:  ${opsKarungParts.join('   |   ')}`;
+        }
+      }
+
+      return (preferKarungFirst ? [karungNote, densitasNote] : [densitasNote, karungNote]).filter(
+        Boolean
+      );
+    };
+
     if (isKarungTable) {
       const headers = [
         'No',
@@ -460,6 +579,7 @@ export const PengangkutanView: React.FC<Props> = ({
         headers,
         rows,
         footRows,
+        footerNotes: buildPengangkutanFooterNotes(true),
         signatures: [
           {
             topLabel: 'Diangkut / Dicatat Oleh,',
@@ -474,14 +594,6 @@ export const PengangkutanView: React.FC<Props> = ({
         ],
       });
     } else {
-      const formatDensVal = (val: number) =>
-        Number.isInteger(val) ? formatNumberID(val, 0) : formatNumberID(val, 2);
-      const getRowOpsDens = (it: TransaksiPengangkutan) => {
-        const itemOps = opsList.find(o => o.id === it.opsId) || activeOPS;
-        return getDefaultDensitasOPS(itemOps);
-      };
-      const activeDens = getDefaultDensitasOPS(activeOPS);
-
       const headers = [
         'No',
         'Tanggal Kegiatan',
@@ -549,52 +661,6 @@ export const PengangkutanView: React.FC<Props> = ({
         ],
       ];
 
-      let footerNotes: string[] = [];
-      if (activeOPS.id !== 'all') {
-        const orgBakVals = Array.from(
-          new Set(
-            exportList
-              .filter(it => it.metodeUkur !== 'karung' && it.metodeOrganik !== 'timbang')
-              .map(it => it.densitasOrganik || getRowOpsDens(it).organik)
-          )
-        );
-        const anorgBakVals = Array.from(
-          new Set(
-            exportList
-              .filter(
-                it =>
-                  it.metodeUkur !== 'karung' &&
-                  it.metodeAnorganik !== 'karung' &&
-                  it.metodeAnorganik !== 'timbang' &&
-                  !((it.karungAnorganik || 0) > 0 && !(it.ketinggianAnorganikCm || 0))
-              )
-              .map(it => it.densitasAnorganik || getRowOpsDens(it).anorganik)
-          )
-        );
-        const orgDisplay = (orgBakVals.length > 0 ? orgBakVals : [activeDens.organik])
-          .map(v => `${formatDensVal(v)} kg/m³`)
-          .join(' / ');
-        const anorgDisplay = (anorgBakVals.length > 0 ? anorgBakVals : [activeDens.anorganik])
-          .map(v => `${formatDensVal(v)} kg/m³`)
-          .join(' / ');
-        footerNotes = [
-          `Keterangan Densitas (${activeOPS.nama}):  Sampah Organik = ${orgDisplay}   |   Sampah Anorganik = ${anorgDisplay}`,
-        ];
-      } else {
-        const opsIdsInExport = Array.from(new Set(exportList.map(it => it.opsId).filter(Boolean)));
-        const targetOpsList =
-          opsIdsInExport.length > 0
-            ? opsList.filter(o => opsIdsInExport.includes(o.id))
-            : opsList;
-        const opsDensParts = targetOpsList.map(o => {
-          const d = getDefaultDensitasOPS(o);
-          return `${o.nama} (Organik: ${formatDensVal(d.organik)} kg/m³, Anorganik: ${formatDensVal(d.anorganik)} kg/m³)`;
-        });
-        if (opsDensParts.length > 0) {
-          footerNotes = [`Keterangan Densitas:  ${opsDensParts.join('   |   ')}`];
-        }
-      }
-
       downloadPDF({
         filename: `Data_Sampah_${activeOPS.kode}_${period.fileSuffix}.pdf`,
         title: `LAPORAN TRANSAKSI PENGANGKUTAN SAMPAH OPS`,
@@ -610,7 +676,7 @@ export const PengangkutanView: React.FC<Props> = ({
         headers,
         rows,
         footRows,
-        footerNotes,
+        footerNotes: buildPengangkutanFooterNotes(false),
         signatures: [
           {
             topLabel: 'Diangkut / Dicatat Oleh,',
