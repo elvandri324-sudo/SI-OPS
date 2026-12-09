@@ -475,10 +475,16 @@ export const PengangkutanView: React.FC<Props> = ({
 
         if (activeIsKarungOnly || hasAnyKarungRows) {
           const defKrg = getOpsDefaultKarung(activeOPS);
-          const karungVariantMap = new Map<
+          const armadaKarungMap = new Map<
             string,
-            { armada: string; campur: number; organik: number; anorganik: number }
+            {
+              armada: string;
+              campurSet: Set<number>;
+              organikSet: Set<number>;
+              anorganikSet: Set<number>;
+            }
           >();
+
           exportList.forEach(it => {
             const usesKarung =
               it.metodeUkur === 'karung' ||
@@ -487,33 +493,54 @@ export const PengangkutanView: React.FC<Props> = ({
               (it.karungOrganik || 0) > 0 ||
               (it.karungAnorganik || 0) > 0;
             if (!usesKarung) return;
-            const arm = it.armada || resolveArmada(it) || 'Armada';
-            const cmp = it.beratRataKarungCampur || defKrg.campur;
-            const org = it.beratRataKarungOrganik || defKrg.organik;
-            const anorg = it.beratRataKarungAnorganik || defKrg.anorganik;
-            const key = `${arm}|${cmp}|${org}|${anorg}`;
-            if (!karungVariantMap.has(key)) {
-              karungVariantMap.set(key, { armada: arm, campur: cmp, organik: org, anorganik: anorg });
+
+            const arm = (it.armada || resolveArmada(it) || 'Armada').trim();
+            if (!armadaKarungMap.has(arm)) {
+              armadaKarungMap.set(arm, {
+                armada: arm,
+                campurSet: new Set<number>(),
+                organikSet: new Set<number>(),
+                anorganikSet: new Set<number>(),
+              });
+            }
+            const entry = armadaKarungMap.get(arm)!;
+            if ((it.karungCampur || 0) > 0 && (it.beratRataKarungCampur || 0) > 0) {
+              entry.campurSet.add(it.beratRataKarungCampur!);
+            }
+            if ((it.karungOrganik || 0) > 0 && (it.beratRataKarungOrganik || 0) > 0) {
+              entry.organikSet.add(it.beratRataKarungOrganik!);
+            }
+            if ((it.karungAnorganik || 0) > 0 && (it.beratRataKarungAnorganik || 0) > 0) {
+              entry.anorganikSet.add(it.beratRataKarungAnorganik!);
             }
           });
 
-          const variants = Array.from(karungVariantMap.values());
-          if (variants.length === 0) {
+          const armEntries = Array.from(armadaKarungMap.values()).map(e => {
+            const cmpArr =
+              e.campurSet.size > 0 ? Array.from(e.campurSet) : [defKrg.campur];
+            const orgArr =
+              e.organikSet.size > 0 ? Array.from(e.organikSet) : [defKrg.organik];
+            const anorgArr =
+              e.anorganikSet.size > 0 ? Array.from(e.anorganikSet) : [defKrg.anorganik];
+            return {
+              armada: e.armada,
+              cmpText: cmpArr.map(formatDensVal).join('/'),
+              orgText: orgArr.map(formatDensVal).join('/'),
+              anorgText: anorgArr.map(formatDensVal).join('/'),
+            };
+          });
+
+          if (armEntries.length === 0) {
             karungNote = `Keterangan Berat per Karung (${activeOPS.nama}):  Campur = ${formatDensVal(defKrg.campur)} kg/krg   |   Organik = ${formatDensVal(defKrg.organik)} kg/krg   |   Anorganik = ${formatDensVal(defKrg.anorganik)} kg/krg`;
+          } else if (armEntries.length === 1) {
+            const e = armEntries[0];
+            karungNote = `Keterangan Berat per Karung (${activeOPS.nama} - ${e.armada}):  Campur = ${e.cmpText} kg/krg   |   Organik = ${e.orgText} kg/krg   |   Anorganik = ${e.anorgText} kg/krg`;
           } else {
-            const uniqueTuples = new Set(
-              variants.map(v => `${v.campur}|${v.organik}|${v.anorganik}`)
+            const parts = armEntries.map(
+              e =>
+                `${e.armada} (Campur: ${e.cmpText} kg/krg, Organik: ${e.orgText} kg/krg, Anorganik: ${e.anorgText} kg/krg)`
             );
-            if (uniqueTuples.size === 1) {
-              const v = variants[0];
-              karungNote = `Keterangan Berat per Karung (${activeOPS.nama}):  Campur = ${formatDensVal(v.campur)} kg/krg   |   Organik = ${formatDensVal(v.organik)} kg/krg   |   Anorganik = ${formatDensVal(v.anorganik)} kg/krg`;
-            } else {
-              const parts = variants.map(
-                v =>
-                  `${v.armada} (Campur: ${formatDensVal(v.campur)} kg/krg, Organik: ${formatDensVal(v.organik)} kg/krg, Anorganik: ${formatDensVal(v.anorganik)} kg/krg)`
-              );
-              karungNote = `Keterangan Berat per Karung (${activeOPS.nama}):  ${parts.join('   |   ')}`;
-            }
+            karungNote = `Keterangan Berat per Karung (${activeOPS.nama}):  ${parts.join('   |   ')}`;
           }
         }
       } else {
