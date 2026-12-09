@@ -784,12 +784,12 @@ export const PelangganView: React.FC<Props> = ({
 
       // Auto-select Portrait jika jumlah kolom & rentang bulan masih muat rapi di kertas Portrait (186mm usable)
       const regWidthPortrait = regionalHeaders.reduce(
-        (s, h) => s + (h === 'RT' ? 7 : h === 'Sektor' ? 13 : 12),
+        (s, h) => s + (h === 'RT' ? 9 : h === 'Sektor' || h === 'Zona' ? 13 : 12),
         0
       );
-      const minFixedPortraitW = 7 + 34 + 11 + regWidthPortrait + (isMultiMonth ? 12 : 16) + 19 + 20;
+      const minFixedPortraitW = 8.5 + 34 + 16 + regWidthPortrait + (isMultiMonth ? 12 : 20) + 20 + 21;
       const fitsPortrait =
-        !isMultiMonth || minFixedPortraitW + monthNumbers.length * 13.2 <= 186;
+        !isMultiMonth || minFixedPortraitW + monthNumbers.length * 13.0 <= 186;
       const exportOrientation: 'portrait' | 'landscape' = fitsPortrait ? 'portrait' : 'landscape';
 
       const usableW = exportOrientation === 'portrait' ? 186 : 273;
@@ -798,24 +798,27 @@ export const PelangganView: React.FC<Props> = ({
         { cellWidth?: number; halign?: 'left' | 'center' | 'right' }
       > = {};
 
-      const noW = 7;
-      const statusW = 11;
-      const regWidths = regionalHeaders.map(h =>
-        h === 'RT' ? 7 : h === 'Sektor' ? (exportOrientation === 'portrait' ? 13 : 14) : 12
-      );
+      const noW = !isMultiMonth ? 10 : exportOrientation === 'portrait' ? 8.5 : 8;
+      const statusW = !isMultiMonth ? 19 : exportOrientation === 'portrait' ? 16 : 14;
+      const regWidths = regionalHeaders.map(h => {
+        if (h === 'RT') return !isMultiMonth ? 11 : exportOrientation === 'portrait' ? 9 : 8.5;
+        if (h === 'Sektor') return !isMultiMonth ? 16 : 13;
+        if (h === 'Zona') return !isMultiMonth ? 16 : 13;
+        return 12;
+      });
       const regTotalW = regWidths.reduce((s, w) => s + w, 0);
-      const tarifW = isMultiMonth ? (exportOrientation === 'portrait' ? 12 : 13) : 18;
-      const totalBayarW = isMultiMonth ? (exportOrientation === 'portrait' ? 19 : 21) : 26;
-      const tunggakanW = isMultiMonth ? (exportOrientation === 'portrait' ? 20 : 22) : 26;
+      const tarifW = !isMultiMonth ? 20 : exportOrientation === 'portrait' ? 12 : 13;
+      const totalBayarW = !isMultiMonth ? 26 : exportOrientation === 'portrait' ? 20 : 21;
+      const tunggakanW = !isMultiMonth ? 26 : exportOrientation === 'portrait' ? 21 : 22;
       const fixedNonNameW = noW + statusW + regTotalW + tarifW + totalBayarW + tunggakanW;
       const remainingW = usableW - fixedNonNameW;
 
       let nameW = remainingW;
       let monthColW = 0;
       if (isMultiMonth) {
-        const minNameW = exportOrientation === 'portrait' ? 35 : 40;
+        const minNameW = exportOrientation === 'portrait' ? 34 : 38;
         const maxMonthW = exportOrientation === 'portrait' ? 22 : 24;
-        const minMonthW = exportOrientation === 'portrait' ? 13.2 : 12.6;
+        const minMonthW = exportOrientation === 'portrait' ? 13.0 : 12.4;
         const rawMonthW = Math.floor(((remainingW - minNameW) / monthNumbers.length) * 10) / 10;
         monthColW = Math.min(maxMonthW, Math.max(minMonthW, rawMonthW));
         nameW = Math.max(30, Math.round((remainingW - monthColW * monthNumbers.length) * 10) / 10);
