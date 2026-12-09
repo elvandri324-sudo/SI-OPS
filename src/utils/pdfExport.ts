@@ -32,6 +32,11 @@ export interface ExportPDFOptions {
   extraTables?: PDFExtraTable[];
   footerNotes?: string[];
   columnStyles?: Record<number, { cellWidth?: number; halign?: 'left' | 'center' | 'right' }>;
+  inactiveRowHighlight?: {
+    rowIndices: number[];
+    nameColIndex: number;
+    statusColIndex?: number;
+  };
   ketuaName?: string;
   adminName?: string;
   kepalaNegeriName?: string;
@@ -65,6 +70,7 @@ export function downloadPDF(options: ExportPDFOptions): void {
     extraTables = [],
     footerNotes = [],
     columnStyles,
+    inactiveRowHighlight,
     ketuaName,
     adminName,
     kepalaNegeriName,
@@ -339,12 +345,84 @@ export function downloadPDF(options: ExportPDFOptions): void {
       tFontSize: number,
       tCellPadding: number | { top: number; right: number; bottom: number; left: number },
       isLastTable: boolean,
-      tColumnStyles?: Record<number, { cellWidth?: number; halign?: 'left' | 'center' | 'right' }>
+      tColumnStyles?: Record<number, { cellWidth?: number; halign?: 'left' | 'center' | 'right' }>,
+      tInactiveHighlight?: {
+        rowIndices: number[];
+        nameColIndex: number;
+        statusColIndex?: number;
+      }
     ) => {
       const headData = [tHeaders.map(h => String(h ?? ''))];
       const footData = tFootRows.length > 0 ? tFootRows.map(r => r.map(c => String(c ?? ''))) : undefined;
       const baseStyle = commonTableStyle(tFontSize, tCellPadding);
       const effectiveColStyles = lockedColStyles || tColumnStyles;
+      const inactiveSet =
+        tInactiveHighlight && tInactiveHighlight.rowIndices.length > 0
+          ? new Set(tInactiveHighlight.rowIndices)
+          : null;
+
+      const buildDidParseCell = (rowOffset: number) =>
+        inactiveSet
+          ? (data: any) => {
+              if (data.section === 'body' && inactiveSet.has(rowOffset + data.row.index)) {
+                const colIdx = data.column.index;
+                if (
+                  colIdx === tInactiveHighlight!.nameColIndex ||
+                  colIdx === tInactiveHighlight!.statusColIndex
+                ) {
+                  data.cell.styles.fillColor = [254, 226, 226]; // Red-100 block
+                  data.cell.styles.textColor = [185, 28, 28]; // Red-700 text
+                  data.cell.styles.fontStyle = 'bold';
+                } else {
+                  data.cell.styles.fillColor = [255, 241, 242]; // Rose-50 subtle row tint
+                  data.cell.styles.textColor = [127, 29, 29];
+                }
+              }
+            }
+          : undefined;
+
+      const drawInactiveNameLine = (data: any, rowOffset: number) => {
+        if (
+          !inactiveSet ||
+          !tInactiveHighlight ||
+          data.section !== 'body' ||
+          data.column.index !== tInactiveHighlight.nameColIndex ||
+          !inactiveSet.has(rowOffset + data.row.index)
+        ) {
+          return;
+        }
+        // Left red accent bar on the customer name cell
+        doc.setFillColor(220, 38, 38); // Red-600
+        doc.rect(data.cell.x, data.cell.y, 1.0, data.cell.height, 'F');
+
+        // Red strikethrough line across each line of the customer name
+        const lines: string[] = Array.isArray(data.cell.text)
+          ? data.cell.text
+          : [String(data.cell.text ?? '')];
+        const fontSizePt = data.cell.styles.fontSize || tFontSize;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(fontSizePt);
+        const lineHeightMm = fontSizePt * 0.352778 * 1.15;
+        const totalTextH = lines.length * lineHeightMm;
+        const pad = data.cell.styles.cellPadding;
+        const padLeft = typeof pad === 'number' ? pad : pad?.left ?? 1;
+        const startTextY =
+          data.cell.y + data.cell.height / 2 - totalTextH / 2 + lineHeightMm * 0.45;
+
+        doc.setDrawColor(220, 38, 38); // Red-600
+        doc.setLineWidth(0.32);
+        lines.forEach((lineStr, li) => {
+          const cleanStr = String(lineStr ?? '');
+          if (!cleanStr.trim()) return;
+          const textW = doc.getTextWidth(cleanStr);
+          if (textW > 0) {
+            const lineY = startTextY + li * lineHeightMm;
+            const x1 = data.cell.x + padLeft;
+            const x2 = Math.min(data.cell.x + data.cell.width - 1, x1 + textW);
+            doc.line(x1, lineY, x2, lineY);
+          }
+        });
+      };
 
       if (isLastTable) {
         lastTableRowsCount = tRows.length;
@@ -366,6 +444,8 @@ export function downloadPDF(options: ExportPDFOptions): void {
           body: tRows.slice(0, splitAt).map(r => r.map(c => String(c ?? ''))),
           columnStyles: effectiveColStyles,
           ...baseStyle,
+          didParseCell: buildDidParseCell(0),
+          didDrawCell: data => drawInactiveNameLine(data, 0),
         });
 
         // Bagian 2: pindah ke halaman baru membawa beberapa baris terakhir + footer total agar tanda tangan tidak pernah sendirian
@@ -378,6 +458,8 @@ export function downloadPDF(options: ExportPDFOptions): void {
           showFoot: 'lastPage',
           columnStyles: effectiveColStyles,
           ...baseStyle,
+          didParseCell: buildDidParseCell(splitAt),
+          didDrawCell: data => drawInactiveNameLine(data, splitAt),
         });
       } else {
         autoTable(doc, {
@@ -388,13 +470,13 @@ export function downloadPDF(options: ExportPDFOptions): void {
           showFoot: 'lastPage',
           columnStyles: effectiveColStyles,
           ...baseStyle,
-          didDrawCell: isLastTable
-            ? data => {
-                if (data.section === 'body') {
-                  bodyRowPageMap.set(data.row.index, data.pageNumber);
-                }
-              }
-            : undefined,
+          didParseCell: buildDidParseCell(0),
+          didDrawCell: data => {
+            drawInactiveNameLine(data, 0);
+            if (isLastTable && data.section === 'body') {
+              bodyRowPageMap.set(data.row.index, data.pageNumber);
+            }
+          },
           didDrawPage: isLastTable
             ? data => {
                 lastTableEndPage = data.pageNumber;
@@ -416,7 +498,8 @@ export function downloadPDF(options: ExportPDFOptions): void {
       tableFontSize,
       cellPadding,
       isMainTableLast,
-      columnStyles
+      columnStyles,
+      inactiveRowHighlight
     );
 
     // Extra tables if any

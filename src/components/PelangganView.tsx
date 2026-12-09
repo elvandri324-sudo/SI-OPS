@@ -486,6 +486,10 @@ export const PelangganView: React.FC<Props> = ({
         .filter(p => p.status === 'Aktif')
         .reduce((s, p) => s + (p.tarifPerBulan || 0), 0);
 
+      const daftarInactiveRowIndices = exportPelanggan
+        .map((p, idx) => (p.status !== 'Aktif' ? idx : -1))
+        .filter(idx => idx !== -1);
+
       downloadPDF({
         filename: `Data_Pelanggan_${activeOPS.kode}_${period.fileSuffix}.pdf`,
         title: `DAFTAR PELANGGAN LAYANAN SAMPAH`,
@@ -511,6 +515,11 @@ export const PelangganView: React.FC<Props> = ({
         ],
         headers,
         rows,
+        inactiveRowHighlight: {
+          rowIndices: daftarInactiveRowIndices,
+          nameColIndex: 1,
+          statusColIndex: headers.indexOf('Status'),
+        },
       });
     } else {
       // Export Matriks Pembayaran Iuran: jika > 1 bulan gunakan Landscape dengan rincian 1 kolom per bulan; jika 1 bulan gunakan Portrait 8 kolom ringkas
@@ -834,6 +843,10 @@ export const PelangganView: React.FC<Props> = ({
           ]
         : undefined;
 
+      const matriksInactiveRowIndices = filteredPelanggan
+        .map((p, idx) => (p.status !== 'Aktif' ? idx : -1))
+        .filter(idx => idx !== -1);
+
       downloadPDF({
         filename: `Matriks_Pembayaran_Iuran_${activeOPS.kode}_${period.fileSuffix}.pdf`,
         title: `LAPORAN PEMBAYARAN IURAN WARGA (${period.periodLabel.toUpperCase()})`,
@@ -854,6 +867,11 @@ export const PelangganView: React.FC<Props> = ({
         footRows,
         footerNotes,
         columnStyles,
+        inactiveRowHighlight: {
+          rowIndices: matriksInactiveRowIndices,
+          nameColIndex: 1,
+          statusColIndex: 2,
+        },
       });
     }
   };
@@ -1333,7 +1351,11 @@ export const PelangganView: React.FC<Props> = ({
                           <tr
                             key={pelanggan.id}
                             className={`transition-colors group ${
-                              isSelected ? 'bg-teal-50/70' : 'hover:bg-slate-50'
+                              isSelected
+                                ? 'bg-teal-50/70'
+                                : !isAktif
+                                ? 'bg-rose-50/70 hover:bg-rose-100/70'
+                                : 'hover:bg-slate-50'
                             }`}
                           >
                             <td className="px-3 py-2.5 text-center border-r border-slate-200">
@@ -1349,7 +1371,7 @@ export const PelangganView: React.FC<Props> = ({
                                 )}
                               </button>
                             </td>
-                            <td className="px-4 py-2.5 text-center font-mono text-slate-600 border-r border-slate-200">
+                            <td className={`px-4 py-2.5 text-center font-mono border-r border-slate-200 ${!isAktif ? 'text-rose-700 font-bold' : 'text-slate-600'}`}>
                               {startIndexDaftar + index + 1}
                             </td>
                         {activeOPS.id === 'all' && (
@@ -1362,8 +1384,22 @@ export const PelangganView: React.FC<Props> = ({
                             </span>
                           </td>
                         )}
-                        <td className="px-4 py-2.5 font-semibold text-slate-900 border-r border-slate-200">
-                          {pelanggan.nama}
+                        <td
+                          className={`px-4 py-2.5 font-semibold border-r border-slate-200 ${
+                            !isAktif
+                              ? 'bg-rose-100/90 text-rose-800 border-l-4 border-l-rose-600'
+                              : 'text-slate-900'
+                          }`}
+                        >
+                          <span
+                            className={
+                              !isAktif
+                                ? 'line-through decoration-rose-600 decoration-2 text-rose-800 font-bold'
+                                : ''
+                            }
+                          >
+                            {pelanggan.nama}
+                          </span>
                         </td>
                         <td className="px-3 py-2.5 text-center font-mono font-bold text-teal-800 bg-teal-50/30 border-r border-slate-200">
                           {pelanggan.kategori === 'Non Rumah Tangga' ? (
@@ -2000,15 +2036,22 @@ export const PelangganView: React.FC<Props> = ({
                           }`}
                         >
                           <td className={`px-2 py-2 text-center font-mono border-r border-slate-200 sticky left-0 z-20 w-14 min-w-[56px] max-w-[56px] ${
-                            isBerhenti ? 'bg-rose-50 text-rose-800' : 'bg-white text-slate-500 group-hover:bg-slate-50'
+                            isBerhenti ? 'bg-rose-100 text-rose-800 font-bold' : 'bg-white text-slate-500 group-hover:bg-slate-50'
                           }`}>
                             {startIndexMatriks + idx + 1}
                           </td>
                           <td className={`px-3 py-2 font-medium border-r border-slate-200 whitespace-nowrap sticky left-[56px] z-20 w-[220px] min-w-[220px] max-w-[220px] shadow-[3px_0_6px_-2px_rgba(0,0,0,0.12)] ${
-                            isBerhenti ? 'bg-rose-50 text-slate-600' : 'bg-white text-slate-900 group-hover:bg-slate-50'
+                            isBerhenti ? 'bg-rose-100 text-rose-800 border-l-4 border-l-rose-600' : 'bg-white text-slate-900 group-hover:bg-slate-50'
                           }`}>
                             <div className="flex items-center gap-1.5 truncate">
-                              <span className={isBerhenti ? 'text-slate-600 line-through truncate' : 'text-slate-900 font-bold truncate'} title={pelanggan.nama}>
+                              <span
+                                className={
+                                  isBerhenti
+                                    ? 'text-rose-800 font-bold line-through decoration-rose-600 decoration-2 truncate'
+                                    : 'text-slate-900 font-bold truncate'
+                                }
+                                title={pelanggan.nama}
+                              >
                                 {pelanggan.nama}
                               </span>
                               {activeOPS.id === 'all' && (

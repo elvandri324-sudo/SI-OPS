@@ -575,11 +575,15 @@ export const CetakLaporanView: React.FC<Props> = ({
 
       const headers = ['No', 'Bulan', 'Nama Pelanggan', 'RT', 'Kategori', 'Tarif/Bln', 'Status Bayar', 'Nominal Dibayar'];
       const rows: (string | number)[][] = [];
+      const inactiveRowIndices: number[] = [];
       let rowNo = 1;
       monthNumbers.forEach(mNum => {
         const mLabel = `${MONTH_NAMES_ID[mNum - 1]} ${period.year}`;
         targetCustomers.forEach(p => {
           const pay = pembayaranList.find(b => b.pelangganId === p.id && b.tahun === period.year && b.bulan === mNum);
+          if (p.status !== 'Aktif') {
+            inactiveRowIndices.push(rows.length);
+          }
           rows.push([
             rowNo++,
             mLabel,
@@ -601,6 +605,10 @@ export const CetakLaporanView: React.FC<Props> = ({
         orientation: 'portrait',
         headers,
         rows,
+        inactiveRowHighlight: {
+          rowIndices: inactiveRowIndices,
+          nameColIndex: 2,
+        },
       });
     }
   };
