@@ -30,6 +30,8 @@ export const ModalFormOPS: React.FC<Props> = ({
   const [adminOps, setAdminOps] = useState<string>('');
   const [kepalaPemerintahNegeri, setKepalaPemerintahNegeri] = useState<string>('');
   const [petugasPengangkut, setPetugasPengangkut] = useState<string>('');
+  const [petugasPengangkutZona1, setPetugasPengangkutZona1] = useState<string>('');
+  const [petugasPengangkutZona23, setPetugasPengangkutZona23] = useState<string>('');
   const [kontak, setKontak] = useState<string>('');
   const [alamat, setAlamat] = useState<string>('');
   const [armadaDefault, setArmadaDefault] = useState<string>('');
@@ -54,6 +56,8 @@ export const ModalFormOPS: React.FC<Props> = ({
       setAdminOps(editingOPS.adminOps || '');
       setKepalaPemerintahNegeri(editingOPS.kepalaPemerintahNegeri || '');
       setPetugasPengangkut(editingOPS.petugasPengangkut || '');
+      setPetugasPengangkutZona1(editingOPS.petugasPengangkutZona1 || '');
+      setPetugasPengangkutZona23(editingOPS.petugasPengangkutZona23 || '');
       setKontak(editingOPS.kontak);
       setAlamat(editingOPS.alamat);
       setArmadaDefault(editingOPS.armadaDefault || getDefaultArmadaOPS(editingOPS));
@@ -85,6 +89,8 @@ export const ModalFormOPS: React.FC<Props> = ({
       setAdminOps('');
       setKepalaPemerintahNegeri('');
       setPetugasPengangkut('');
+      setPetugasPengangkutZona1('');
+      setPetugasPengangkutZona23('');
       setKontak('');
       setAlamat('');
       setArmadaDefault('');
@@ -116,6 +122,8 @@ export const ModalFormOPS: React.FC<Props> = ({
       adminOps: adminOps.trim(),
       kepalaPemerintahNegeri: kepalaPemerintahNegeri.trim(),
       petugasPengangkut: petugasPengangkut.trim(),
+      petugasPengangkutZona1: petugasPengangkutZona1.trim(),
+      petugasPengangkutZona23: petugasPengangkutZona23.trim(),
       kontak: kontak.trim(),
       alamat: alamat.trim(),
       armadaDefault: armadaDefault.trim() || (editingOPS ? getDefaultArmadaOPS(editingOPS) : undefined),
@@ -272,18 +280,49 @@ export const ModalFormOPS: React.FC<Props> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-              Nama Operator / Petugas Pengangkut (TTD Transaksi &amp; Komposisi Sampah)
-            </label>
-            <input
-              type="text"
-              placeholder="Nama Operator / Petugas Pengangkut"
-              value={petugasPengangkut}
-              onChange={e => setPetugasPengangkut(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500"
-            />
-          </div>
+          {((editingOPS?.id || '').toLowerCase().includes('rhun') ||
+            nama.toLowerCase().includes('rhun') ||
+            kode.toUpperCase().includes('PR')) ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                  Pengangkut Zona 1 (TTD Data Sampah Rhun)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Nama Pengangkut Zona 1"
+                  value={petugasPengangkutZona1}
+                  onChange={e => setPetugasPengangkutZona1(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                  Pengangkut Zona 2 &amp; 3 (1 Orang)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Nama Pengangkut Zona 2 & 3"
+                  value={petugasPengangkutZona23}
+                  onChange={e => setPetugasPengangkutZona23(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+            </div>
+          ) : (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                Nama Operator / Petugas Pengangkut (TTD Transaksi &amp; Komposisi Sampah)
+              </label>
+              <input
+                type="text"
+                placeholder="Nama Operator / Petugas Pengangkut"
+                value={petugasPengangkut}
+                onChange={e => setPetugasPengangkut(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-4">
             <div>

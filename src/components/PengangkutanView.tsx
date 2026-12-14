@@ -415,6 +415,60 @@ export const PengangkutanView: React.FC<Props> = ({
       expAvgPelanggan = exportList.length > 0 ? Math.round(expTotalPelanggan / exportList.length) : 0;
     }
 
+    const exportOpsObj =
+      activeOPS.id !== 'all'
+        ? activeOPS
+        : filterOPS !== 'all'
+        ? opsList.find(o => o.id === filterOPS) || activeOPS
+        : activeOPS;
+    const isRhunExport =
+      isRhun ||
+      String(exportOpsObj?.id || '') === 'ops-pulau-rhun' ||
+      String(exportOpsObj?.nama || '').toLowerCase().includes('rhun') ||
+      String(exportOpsObj?.kode || '').toUpperCase().includes('PR') ||
+      (exportList.length > 0 &&
+        exportList.every(it => String(it.opsId || '').toLowerCase().includes('rhun')));
+    const rhunOpsForSign =
+      isRhunExport && exportOpsObj.id === 'all'
+        ? opsList.find(
+            o =>
+              o.id === 'ops-pulau-rhun' ||
+              String(o.nama || '').toLowerCase().includes('rhun') ||
+              String(o.kode || '').toUpperCase().includes('PR')
+          ) || exportOpsObj
+        : exportOpsObj;
+
+    const exportSignatures = isRhunExport
+      ? [
+          {
+            topLabel: 'Diangkut / Dicatat Oleh,',
+            roleTitle: 'Pengangkut Zona 1',
+            name: rhunOpsForSign.petugasPengangkutZona1 || rhunOpsForSign.petugasPengangkut,
+          },
+          {
+            topLabel: 'Diangkut / Dicatat Oleh,',
+            roleTitle: 'Pengangkut Zona 2 & 3',
+            name: rhunOpsForSign.petugasPengangkutZona23,
+          },
+          {
+            topLabel: 'Disetujui Oleh,',
+            roleTitle: 'Ketua OPS',
+            name: rhunOpsForSign.ketua,
+          },
+        ]
+      : [
+          {
+            topLabel: 'Diangkut / Dicatat Oleh,',
+            roleTitle: 'Pengangkut',
+            name: activeOPS.petugasPengangkut,
+          },
+          {
+            topLabel: 'Disetujui Oleh,',
+            roleTitle: 'Ketua OPS',
+            name: activeOPS.ketua,
+          },
+        ];
+
     const formatDensVal = (val: number) =>
       Number.isInteger(val) ? formatNumberID(val, 0) : formatNumberID(val, 2);
     const getRowOpsObj = (it: TransaksiPengangkutan) =>
@@ -683,18 +737,7 @@ export const PengangkutanView: React.FC<Props> = ({
         rows,
         footRows,
         footerNotes: buildPengangkutanFooterNotes(true),
-        signatures: [
-          {
-            topLabel: 'Diangkut / Dicatat Oleh,',
-            roleTitle: 'Pengangkut',
-            name: activeOPS.petugasPengangkut,
-          },
-          {
-            topLabel: 'Disetujui Oleh,',
-            roleTitle: 'Ketua OPS',
-            name: activeOPS.ketua,
-          },
-        ],
+        signatures: exportSignatures,
       });
     } else {
       const headers = [
@@ -780,18 +823,7 @@ export const PengangkutanView: React.FC<Props> = ({
         rows,
         footRows,
         footerNotes: buildPengangkutanFooterNotes(false),
-        signatures: [
-          {
-            topLabel: 'Diangkut / Dicatat Oleh,',
-            roleTitle: 'Pengangkut',
-            name: activeOPS.petugasPengangkut,
-          },
-          {
-            topLabel: 'Disetujui Oleh,',
-            roleTitle: 'Ketua OPS',
-            name: activeOPS.ketua,
-          },
-        ],
+        signatures: exportSignatures,
       });
     }
   };

@@ -11,6 +11,7 @@ export interface PDFExtraTable {
   headers: string[];
   rows: (string | number)[][];
   footRows?: (string | number)[][];
+  columnStyles?: Record<number, { cellWidth?: number; halign?: 'left' | 'center' | 'right' }>;
 }
 
 export interface PDFSignatureItem {
@@ -355,7 +356,7 @@ export function downloadPDF(options: ExportPDFOptions): void {
       const headData = [tHeaders.map(h => String(h ?? ''))];
       const footData = tFootRows.length > 0 ? tFootRows.map(r => r.map(c => String(c ?? ''))) : undefined;
       const baseStyle = commonTableStyle(tFontSize, tCellPadding);
-      const effectiveColStyles = lockedColStyles || tColumnStyles;
+      const effectiveColStyles = isLastTable ? (lockedColStyles || tColumnStyles) : tColumnStyles;
       const inactiveSet =
         tInactiveHighlight && tInactiveHighlight.rowIndices.length > 0
           ? new Set(tInactiveHighlight.rowIndices)
@@ -528,7 +529,8 @@ export function downloadPDF(options: ExportPDFOptions): void {
         extra.footRows || [],
         extra.headers.length > 10 ? 7.2 : 8.5,
         2,
-        isThisLastTable
+        isThisLastTable,
+        extra.columnStyles
       );
     });
 

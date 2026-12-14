@@ -10,6 +10,8 @@ export interface OPSProfile {
   adminOps?: string; // Nama Admin OPS untuk tanda tangan laporan
   kepalaPemerintahNegeri?: string; // Nama Kepala Pemerintah Negeri untuk tanda tangan laporan
   petugasPengangkut?: string; // Nama Petugas Pengangkut untuk tanda tangan laporan transaksi sampah
+  petugasPengangkutZona1?: string; // Khusus OPS Pulau Rhun: Nama Pengangkut Zona 1
+  petugasPengangkutZona23?: string; // Khusus OPS Pulau Rhun: Nama Pengangkut Zona 2 & 3 (1 orang yang sama)
   kontak: string;
   alamat: string;
   armadaDefault?: string; // Default kendaraan pengangkut OPS (misal: Viar Roda 3, Tossa, Gerobak dan Sepeda Motor)

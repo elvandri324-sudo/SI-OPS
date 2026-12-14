@@ -320,19 +320,19 @@ export const KomposisiView: React.FC<Props> = ({
     const periodPlastikLain = periodRows.reduce((s, r) => s + r.plastikLainKg, 0);
 
     const headers = [
-      'Bulan/Tahun',
-      'KK Aktif',
-      'Rata² Terlayani',
-      'Tong Hijau (Kg)',
-      'Tong Kuning (Kg)',
-      'Total Sampah (Kg)',
-      `Organik (${komposisiConfig.organikPct}%)`,
-      `Plastik (${komposisiConfig.plastikPct}%)`,
-      `Kertas (${komposisiConfig.kertasPct}%)`,
-      `Kaca (${komposisiConfig.kacaPct}%)`,
-      `Logam (${komposisiConfig.logamPct}%)`,
-      `Popok (${komposisiConfig.popokPembalutPct}%)`,
-      `Lainnya (${komposisiConfig.lainnyaPct}%)`,
+      'Bulan/\nTahun',
+      'KK\nAktif',
+      'Rata²\nTerlayani',
+      'Tong Hijau\n(Kg)',
+      'Tong Kuning\n(Kg)',
+      'Total Sampah\n(Kg)',
+      `Organik\n(${komposisiConfig.organikPct}%)`,
+      `Plastik\n(${komposisiConfig.plastikPct}%)`,
+      `Kertas\n(${komposisiConfig.kertasPct}%)`,
+      `Kaca\n(${komposisiConfig.kacaPct}%)`,
+      `Logam\n(${komposisiConfig.logamPct}%)`,
+      `Popok\n(${komposisiConfig.popokPembalutPct}%)`,
+      `Lainnya\n(${komposisiConfig.lainnyaPct}%)`,
     ];
 
     const rows = periodRows.map(r => [
@@ -407,6 +407,47 @@ export const KomposisiView: React.FC<Props> = ({
       ],
     ];
 
+    const mainColumnStyles: Record<
+      number,
+      { cellWidth?: number; halign?: 'left' | 'center' | 'right' }
+    > = {
+      0: { cellWidth: 21, halign: 'center' },
+      1: { cellWidth: 15, halign: 'center' },
+      2: { cellWidth: 19, halign: 'center' },
+      3: { cellWidth: 22, halign: 'right' },
+      4: { cellWidth: 22, halign: 'right' },
+      5: { cellWidth: 24, halign: 'right' },
+      6: { cellWidth: 22, halign: 'right' },
+      7: { cellWidth: 21, halign: 'right' },
+      8: { cellWidth: 21, halign: 'right' },
+      9: { cellWidth: 20, halign: 'right' },
+      10: { cellWidth: 21, halign: 'right' },
+      11: { cellWidth: 22, halign: 'right' },
+      12: { cellWidth: 23, halign: 'right' },
+    };
+
+    const plasticColumnStyles: Record<
+      number,
+      { cellWidth?: number; halign?: 'left' | 'center' | 'right' }
+    > = {
+      0: { cellWidth: 33, halign: 'center' },
+      1: { cellWidth: 30, halign: 'right' },
+      2: { cellWidth: 30, halign: 'right' },
+      3: { cellWidth: 30, halign: 'right' },
+      4: { cellWidth: 30, halign: 'right' },
+      5: { cellWidth: 30, halign: 'right' },
+      6: { cellWidth: 30, halign: 'right' },
+      7: { cellWidth: 30, halign: 'right' },
+      8: { cellWidth: 30, halign: 'right' },
+    };
+
+    const isRhunOPS =
+      String(activeOPS.id || '') === 'ops-pulau-rhun' ||
+      String(activeOPS.id || '').toLowerCase().includes('rhun') ||
+      String(activeOPS.nama || '').toLowerCase().includes('rhun') ||
+      String(activeOPS.kode || '').toUpperCase().includes('PR') ||
+      String(activeOPS.wilayah || '').toLowerCase().includes('rhun');
+
     downloadPDF({
       filename: `Komposisi_Sampah_${activeOPS.kode}_${period.fileSuffix}.pdf`,
       title: `REKAPITULASI KOMPOSISI SAMPAH & KARAKTERISASI PLASTIK (${period.periodLabel})`,
@@ -422,31 +463,56 @@ export const KomposisiView: React.FC<Props> = ({
       headers,
       rows,
       footRows,
+      columnStyles: mainColumnStyles,
       extraTables: [
         {
           title: `RINCIAN FRAKSI 7 JENIS SAMPAH PLASTIK (${period.periodLabel})`,
           headers: plasticHeaders,
           rows: plasticRows,
           footRows: plasticFootRows,
+          columnStyles: plasticColumnStyles,
         },
       ],
-      signatures: [
-        {
-          topLabel: 'Disetujui Oleh,',
-          roleTitle: 'Ketua OPS',
-          name: activeOPS.ketua,
-        },
-        {
-          topLabel: 'Disiapkan Oleh,',
-          roleTitle: 'Operator/Pengangkut',
-          name: activeOPS.petugasPengangkut,
-        },
-        {
-          topLabel: 'Mengetahui,',
-          roleTitle: 'Kepala Pemerintah Negeri',
-          name: activeOPS.kepalaPemerintahNegeri,
-        },
-      ],
+      signatures: isRhunOPS
+        ? [
+            {
+              topLabel: 'Disetujui Oleh,',
+              roleTitle: 'Ketua OPS',
+              name: activeOPS.ketua,
+            },
+            {
+              topLabel: 'Diangkut / Disiapkan Oleh,',
+              roleTitle: 'Pengangkut Zona 1',
+              name: activeOPS.petugasPengangkutZona1 || activeOPS.petugasPengangkut,
+            },
+            {
+              topLabel: 'Diangkut / Disiapkan Oleh,',
+              roleTitle: 'Pengangkut Zona 2 & 3',
+              name: activeOPS.petugasPengangkutZona23,
+            },
+            {
+              topLabel: 'Mengetahui,',
+              roleTitle: 'Kepala Pemerintah Negeri',
+              name: activeOPS.kepalaPemerintahNegeri,
+            },
+          ]
+        : [
+            {
+              topLabel: 'Disetujui Oleh,',
+              roleTitle: 'Ketua OPS',
+              name: activeOPS.ketua,
+            },
+            {
+              topLabel: 'Disiapkan Oleh,',
+              roleTitle: 'Operator/Pengangkut',
+              name: activeOPS.petugasPengangkut,
+            },
+            {
+              topLabel: 'Mengetahui,',
+              roleTitle: 'Kepala Pemerintah Negeri',
+              name: activeOPS.kepalaPemerintahNegeri,
+            },
+          ],
     });
   };
 
