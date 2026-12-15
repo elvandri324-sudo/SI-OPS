@@ -441,13 +441,6 @@ export const KomposisiView: React.FC<Props> = ({
       8: { cellWidth: 30, halign: 'right' },
     };
 
-    const isRhunOPS =
-      String(activeOPS.id || '') === 'ops-pulau-rhun' ||
-      String(activeOPS.id || '').toLowerCase().includes('rhun') ||
-      String(activeOPS.nama || '').toLowerCase().includes('rhun') ||
-      String(activeOPS.kode || '').toUpperCase().includes('PR') ||
-      String(activeOPS.wilayah || '').toLowerCase().includes('rhun');
-
     downloadPDF({
       filename: `Komposisi_Sampah_${activeOPS.kode}_${period.fileSuffix}.pdf`,
       title: `REKAPITULASI KOMPOSISI SAMPAH & KARAKTERISASI PLASTIK (${period.periodLabel})`,
@@ -473,46 +466,18 @@ export const KomposisiView: React.FC<Props> = ({
           columnStyles: plasticColumnStyles,
         },
       ],
-      signatures: isRhunOPS
-        ? [
-            {
-              topLabel: 'Disetujui Oleh,',
-              roleTitle: 'Ketua OPS',
-              name: activeOPS.ketua,
-            },
-            {
-              topLabel: 'Diangkut / Disiapkan Oleh,',
-              roleTitle: 'Pengangkut Zona 1',
-              name: activeOPS.petugasPengangkutZona1 || activeOPS.petugasPengangkut,
-            },
-            {
-              topLabel: 'Diangkut / Disiapkan Oleh,',
-              roleTitle: 'Pengangkut Zona 2 & 3',
-              name: activeOPS.petugasPengangkutZona23,
-            },
-            {
-              topLabel: 'Mengetahui,',
-              roleTitle: 'Kepala Pemerintah Negeri',
-              name: activeOPS.kepalaPemerintahNegeri,
-            },
-          ]
-        : [
-            {
-              topLabel: 'Disetujui Oleh,',
-              roleTitle: 'Ketua OPS',
-              name: activeOPS.ketua,
-            },
-            {
-              topLabel: 'Disiapkan Oleh,',
-              roleTitle: 'Operator/Pengangkut',
-              name: activeOPS.petugasPengangkut,
-            },
-            {
-              topLabel: 'Mengetahui,',
-              roleTitle: 'Kepala Pemerintah Negeri',
-              name: activeOPS.kepalaPemerintahNegeri,
-            },
-          ],
+      signatures: [
+        {
+          topLabel: 'Disetujui Oleh,',
+          roleTitle: 'Ketua OPS',
+          name: activeOPS.ketua,
+        },
+        {
+          topLabel: 'Mengetahui,',
+          roleTitle: 'Kepala Pemerintah Negeri',
+          name: activeOPS.kepalaPemerintahNegeri,
+        },
+      ],
     });
   };
 
