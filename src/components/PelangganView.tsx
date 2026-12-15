@@ -13,7 +13,11 @@ import {
   syncMahuOpsIdsFromList,
   comparePelangganByRT,
 } from '../utils/format';
-import { downloadPDF } from '../utils/pdfExport';
+import {
+  downloadPDF,
+  getPDFTableLayoutMetrics,
+  measurePDFTextWidth,
+} from '../utils/pdfExport';
 import {
   Users,
   Search,
@@ -489,6 +493,62 @@ export const PelangganView: React.FC<Props> = ({
       const daftarInactiveRowIndices = exportPelanggan
         .map((p, idx) => (p.status !== 'Aktif' ? idx : -1))
         .filter(idx => idx !== -1);
+      const daftarInactiveSet = new Set(daftarInactiveRowIndices);
+      const { fontSize: daftarFontSize, horizPadding: daftarHorizPad } =
+        getPDFTableLayoutMetrics(headers.length);
+      const daftarUsableW = 273;
+      const daftarSafetyPad = 1.0;
+
+      const measureDaftarColW = (cIdx: number, forceBoldBody = false) => {
+        let maxW = measurePDFTextWidth(String(headers[cIdx] ?? ''), daftarFontSize, 'bold');
+        for (let r = 0; r < rows.length; r++) {
+          const val = String(rows[r][cIdx] ?? '');
+          if (!val || val === '-') continue;
+          const w = measurePDFTextWidth(
+            val,
+            daftarFontSize,
+            forceBoldBody || daftarInactiveSet.has(r) ? 'bold' : 'normal'
+          );
+          if (w > maxW) maxW = w;
+        }
+        return Math.ceil((maxW + daftarHorizPad + daftarSafetyPad) * 10) / 10;
+      };
+
+      const daftarStatusIdx = headers.indexOf('Status');
+      const daftarTarifIdx = headers.indexOf('Tarif/Bln (Rp)');
+      const daftarOtherColsW = headers.reduce((acc, _h, cIdx) => {
+        if (cIdx === 1) return acc;
+        return acc + measureDaftarColW(cIdx, cIdx === daftarStatusIdx);
+      }, 0);
+      const daftarNameW = Math.max(
+        34,
+        Math.round((daftarUsableW - daftarOtherColsW) * 10) / 10
+      );
+      const daftarScale =
+        daftarOtherColsW + daftarNameW > daftarUsableW
+          ? (daftarUsableW - daftarNameW) / Math.max(1, daftarOtherColsW)
+          : 1;
+
+      const daftarColumnStyles: Record<
+        number,
+        { cellWidth?: number; halign?: 'left' | 'center' | 'right' }
+      > = {};
+      headers.forEach((_h, cIdx) => {
+        if (cIdx === 1) {
+          daftarColumnStyles[cIdx] = { cellWidth: daftarNameW, halign: 'left' };
+        } else {
+          const rawW = measureDaftarColW(cIdx, cIdx === daftarStatusIdx);
+          const colW =
+            daftarScale < 1 ? Math.floor(rawW * daftarScale * 10) / 10 : rawW;
+          const halign: 'left' | 'center' | 'right' =
+            cIdx === daftarTarifIdx
+              ? 'right'
+              : cIdx === 3
+              ? 'left'
+              : 'center';
+          daftarColumnStyles[cIdx] = { cellWidth: colW, halign };
+        }
+      });
 
       downloadPDF({
         filename: `Data_Pelanggan_${activeOPS.kode}_${period.fileSuffix}.pdf`,
@@ -515,10 +575,11 @@ export const PelangganView: React.FC<Props> = ({
         ],
         headers,
         rows,
+        columnStyles: daftarColumnStyles,
         inactiveRowHighlight: {
           rowIndices: daftarInactiveRowIndices,
           nameColIndex: 1,
-          statusColIndex: headers.indexOf('Status'),
+          statusColIndex: daftarStatusIdx,
         },
       });
     } else {
@@ -782,47 +843,120 @@ export const PelangganView: React.FC<Props> = ({
         ),
       ];
 
-      // Auto-select Portrait jika jumlah kolom & rentang bulan masih muat rapi di kertas Portrait (186mm usable)
-      const regWidthPortrait = regionalHeaders.reduce(
-        (s, h) => s + (h === 'RT' ? 9 : h === 'Sektor' || h === 'Zona' ? 13 : 12),
-        0
+      const matriksInactiveRowIndices = filteredPelanggan
+        .map((p, idx) => (p.status !== 'Aktif' ? idx : -1))
+        .filter(idx => idx !== -1);
+      const matriksInactiveSet = new Set(matriksInactiveRowIndices);
+
+      const { fontSize: tblFontSize, horizPadding: tblHorizPad } =
+        getPDFTableLayoutMetrics(headers.length);
+      const safetyPad = 1.0;
+
+      const measureColMinWidth = (
+        cIdx: number,
+        includeFootRows = true,
+        forceBoldBody = false
+      ): number => {
+        let maxTextW = measurePDFTextWidth(
+          String(headers[cIdx] ?? ''),
+          tblFontSize,
+          'bold'
+        );
+        for (let r = 0; r < rows.length; r++) {
+          const val = String(rows[r][cIdx] ?? '');
+          if (!val || val === '-') continue;
+          const isBold = forceBoldBody || matriksInactiveSet.has(r);
+          const w = measurePDFTextWidth(
+            val,
+            tblFontSize,
+            isBold ? 'bold' : 'normal'
+          );
+          if (w > maxTextW) maxTextW = w;
+        }
+        if (includeFootRows) {
+          for (let fr = 0; fr < footRows.length; fr++) {
+            const val = String(footRows[fr][cIdx] ?? '');
+            if (!val || val === '-') continue;
+            const w = measurePDFTextWidth(val, tblFontSize, 'bold');
+            if (w > maxTextW) maxTextW = w;
+          }
+        }
+        return Math.ceil((maxTextW + tblHorizPad + safetyPad) * 10) / 10;
+      };
+
+      const noW = measureColMinWidth(0, false);
+      const minBodyNameW = measureColMinWidth(1, false);
+      const minFootNameW = measureColMinWidth(1, true);
+      const statusW = measureColMinWidth(2, false, true);
+      const regWidths = regionalHeaders.map((_, i) =>
+        measureColMinWidth(3 + i, false)
       );
-      const minFixedPortraitW = 8.5 + 34 + 16 + regWidthPortrait + (isMultiMonth ? 12 : 20) + 20 + 21;
-      const fitsPortrait =
-        !isMultiMonth || minFixedPortraitW + monthNumbers.length * 13.0 <= 186;
-      const exportOrientation: 'portrait' | 'landscape' = fitsPortrait ? 'portrait' : 'landscape';
+      const regTotalW = regWidths.reduce((s, w) => s + w, 0);
+      const tarifColIdx = 3 + regionalHeaders.length;
+      const tarifW = measureColMinWidth(tarifColIdx, false);
+      const monthStartIdx = tarifColIdx + 1;
+      const requiredMonthColW = isMultiMonth
+        ? Math.max(
+            ...monthNumbers.map((_, mIdx) =>
+              measureColMinWidth(monthStartIdx + mIdx, true)
+            )
+          )
+        : 0;
+      const totalBayarColIdx = monthStartIdx + monthHeaders.length;
+      const totalBayarW = measureColMinWidth(totalBayarColIdx, true);
+      const tunggakanColIdx = totalBayarColIdx + 1;
+      const tunggakanW = measureColMinWidth(tunggakanColIdx, true);
+
+      const fixedNonNameW =
+        noW + statusW + regTotalW + tarifW + totalBayarW + tunggakanW;
+      const minSingleLineNameW = Math.max(36, minBodyNameW);
+      const requiredPortraitTotalW =
+        fixedNonNameW +
+        minSingleLineNameW +
+        (isMultiMonth ? requiredMonthColW * monthNumbers.length : 0);
+
+      // Auto-select Portrait hanya jika semua kolom + nama pelanggan + bulan muat 1 baris rapi di kertas Portrait (186mm)
+      const fitsPortrait = requiredPortraitTotalW <= 186;
+      const exportOrientation: 'portrait' | 'landscape' = fitsPortrait
+        ? 'portrait'
+        : 'landscape';
 
       const usableW = exportOrientation === 'portrait' ? 186 : 273;
+      const remainingW = usableW - fixedNonNameW;
+
+      let nameW = Math.max(34, Math.round(remainingW * 10) / 10);
+      let monthColW = 0;
+      if (isMultiMonth) {
+        const minNameFloor = Math.max(34, minBodyNameW);
+        if (requiredMonthColW * monthNumbers.length + minNameFloor <= remainingW) {
+          const desiredNameW = Math.max(minNameFloor, minFootNameW);
+          const spareAfterMinName =
+            remainingW - desiredNameW - requiredMonthColW * monthNumbers.length;
+          if (spareAfterMinName > 0) {
+            const maxMonthW = exportOrientation === 'portrait' ? 22 : 24;
+            const bonusPerMonth = Math.floor((spareAfterMinName / monthNumbers.length) * 10) / 10;
+            monthColW = Math.min(maxMonthW, requiredMonthColW + bonusPerMonth);
+          } else {
+            monthColW = requiredMonthColW;
+          }
+          nameW = Math.round((remainingW - monthColW * monthNumbers.length) * 100) / 100;
+        } else if (remainingW - requiredMonthColW * monthNumbers.length >= 30) {
+          monthColW = requiredMonthColW;
+          nameW = Math.round((remainingW - monthColW * monthNumbers.length) * 100) / 100;
+        } else {
+          const fallbackMinName = 30;
+          monthColW = Math.max(
+            9.5,
+            Math.floor(((remainingW - fallbackMinName) / monthNumbers.length) * 10) / 10
+          );
+          nameW = Math.round((remainingW - monthColW * monthNumbers.length) * 100) / 100;
+        }
+      }
+
       const columnStyles: Record<
         number,
         { cellWidth?: number; halign?: 'left' | 'center' | 'right' }
       > = {};
-
-      const noW = !isMultiMonth ? 10 : exportOrientation === 'portrait' ? 8.5 : 8;
-      const statusW = !isMultiMonth ? 19 : exportOrientation === 'portrait' ? 16 : 14;
-      const regWidths = regionalHeaders.map(h => {
-        if (h === 'RT') return !isMultiMonth ? 11 : exportOrientation === 'portrait' ? 9 : 8.5;
-        if (h === 'Sektor') return !isMultiMonth ? 16 : 13;
-        if (h === 'Zona') return !isMultiMonth ? 16 : 13;
-        return 12;
-      });
-      const regTotalW = regWidths.reduce((s, w) => s + w, 0);
-      const tarifW = !isMultiMonth ? 20 : exportOrientation === 'portrait' ? 12 : 13;
-      const totalBayarW = !isMultiMonth ? 26 : exportOrientation === 'portrait' ? 20 : 21;
-      const tunggakanW = !isMultiMonth ? 26 : exportOrientation === 'portrait' ? 21 : 22;
-      const fixedNonNameW = noW + statusW + regTotalW + tarifW + totalBayarW + tunggakanW;
-      const remainingW = usableW - fixedNonNameW;
-
-      let nameW = remainingW;
-      let monthColW = 0;
-      if (isMultiMonth) {
-        const minNameW = exportOrientation === 'portrait' ? 34 : 38;
-        const maxMonthW = exportOrientation === 'portrait' ? 22 : 24;
-        const minMonthW = exportOrientation === 'portrait' ? 13.0 : 12.4;
-        const rawMonthW = Math.floor(((remainingW - minNameW) / monthNumbers.length) * 10) / 10;
-        monthColW = Math.min(maxMonthW, Math.max(minMonthW, rawMonthW));
-        nameW = Math.max(30, Math.round((remainingW - monthColW * monthNumbers.length) * 10) / 10);
-      }
 
       let colIdx = 0;
       columnStyles[colIdx++] = { cellWidth: noW, halign: 'center' };
@@ -845,10 +979,6 @@ export const PelangganView: React.FC<Props> = ({
             `Keterangan: Nominal tarif & rincian per bulan (${MONTH_SHORT_ID[period.startMonth - 1]}–${MONTH_SHORT_ID[period.endMonth - 1]}) dinyatakan dalam Rupiah (Rp). Tanda "-" menandakan belum ada pembayaran pada bulan tersebut.`,
           ]
         : undefined;
-
-      const matriksInactiveRowIndices = filteredPelanggan
-        .map((p, idx) => (p.status !== 'Aktif' ? idx : -1))
-        .filter(idx => idx !== -1);
 
       downloadPDF({
         filename: `Matriks_Pembayaran_Iuran_${activeOPS.kode}_${period.fileSuffix}.pdf`,

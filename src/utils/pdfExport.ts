@@ -57,6 +57,46 @@ export function extractVillageName(opsName?: string): string {
   return cleaned || raw;
 }
 
+export interface PDFTableLayoutMetrics {
+  fontSize: number;
+  cellPadding: number | { top: number; right: number; bottom: number; left: number };
+  horizPadding: number;
+}
+
+export function getPDFTableLayoutMetrics(colCount: number): PDFTableLayoutMetrics {
+  const fontSize =
+    colCount > 17 ? 5.6 : colCount > 14 ? 6.2 : colCount > 10 ? 7.0 : 8.5;
+  const cellPadding =
+    colCount > 17
+      ? { top: 1.3, right: 0.85, bottom: 1.3, left: 0.85 }
+      : colCount > 14
+      ? { top: 1.4, right: 1.0, bottom: 1.4, left: 1.0 }
+      : colCount > 10
+      ? { top: 1.7, right: 1.3, bottom: 1.7, left: 1.3 }
+      : 2.3;
+  const horizPadding =
+    typeof cellPadding === 'number'
+      ? cellPadding * 2
+      : cellPadding.left + cellPadding.right;
+
+  return { fontSize, cellPadding, horizPadding };
+}
+
+let cachedMeasureDoc: jsPDF | null = null;
+
+export function measurePDFTextWidth(
+  text: string,
+  fontSize: number,
+  fontStyle: 'normal' | 'bold' = 'normal'
+): number {
+  if (!cachedMeasureDoc) {
+    cachedMeasureDoc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  }
+  cachedMeasureDoc.setFont('helvetica', fontStyle);
+  cachedMeasureDoc.setFontSize(fontSize);
+  return cachedMeasureDoc.getTextWidth(text);
+}
+
 export function downloadPDF(options: ExportPDFOptions): void {
   const {
     filename,
@@ -273,17 +313,7 @@ export function downloadPDF(options: ExportPDFOptions): void {
       currentY += totalRows * (boxHeight + gap) + 3;
     }
 
-    const colCount = headers.length;
-    const tableFontSize =
-      colCount > 17 ? 5.6 : colCount > 14 ? 6.2 : colCount > 10 ? 7.0 : 8.5;
-    const cellPadding =
-      colCount > 17
-        ? { top: 1.3, right: 0.85, bottom: 1.3, left: 0.85 }
-        : colCount > 14
-        ? { top: 1.4, right: 1.0, bottom: 1.4, left: 1.0 }
-        : colCount > 10
-        ? { top: 1.7, right: 1.3, bottom: 1.7, left: 1.3 }
-        : 2.3;
+    const { fontSize: tableFontSize, cellPadding } = getPDFTableLayoutMetrics(headers.length);
 
     const isMainTableLast = extraTables.length === 0;
     const lockedColStyles:
