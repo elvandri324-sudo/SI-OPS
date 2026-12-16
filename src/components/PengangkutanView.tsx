@@ -104,6 +104,26 @@ export const PengangkutanView: React.FC<Props> = ({
     String(activeOPS.kode || '').toUpperCase().includes('PR') ||
     String(activeOPS.wilayah || '').toLowerCase().includes('rhun');
 
+  const isOuwOpsObj = (opsObj?: OPSProfile | null) => {
+    const idLower = String(opsObj?.id || '').toLowerCase();
+    const namaLower = String(opsObj?.nama || '').toLowerCase();
+    const kodeUpper = String(opsObj?.kode || '').toUpperCase();
+    const wilLower = String(opsObj?.wilayah || '').toLowerCase();
+    return (
+      idLower === 'ops-ouw' ||
+      idLower.includes('ouw') ||
+      namaLower.includes('ouw') ||
+      wilLower.includes('ouw') ||
+      kodeUpper.includes('OUW') ||
+      kodeUpper.includes('OW')
+    );
+  };
+  const effectiveSelectedOps =
+    activeOPS.id !== 'all'
+      ? activeOPS
+      : opsList.find(o => o.id === filterOPS) || null;
+  const isOuwActive = isOuwOpsObj(effectiveSelectedOps);
+
   // Hapus clean-up pantai dari Transaksi Sampah OPS (Clean-up Pantai sudah memiliki menu tersendiri)
   const opsListOnly = pengangkutanList.filter(
     item => item && (item.sumberSampah || 'Pemukiman') !== 'Clean-up Pantai'
@@ -206,9 +226,9 @@ export const PengangkutanView: React.FC<Props> = ({
   };
 
   // Metrics for Totals
-  const totalKarungCampur = filteredList.reduce((s, it) => s + (Number(it.karungCampur) || 0), 0);
+  const totalKarungCampur = filteredList.reduce((s, it) => s + getKarungRowMetrics(it).kCmp, 0);
   const totalBeratCampur = filteredList.reduce((s, it) => s + getKarungRowMetrics(it).bCmp, 0);
-  const totalKarungOrganik = filteredList.reduce((s, it) => s + (Number(it.karungOrganik) || 0), 0);
+  const totalKarungOrganik = filteredList.reduce((s, it) => s + getKarungRowMetrics(it).kOrg, 0);
   const totalBeratOrganik = filteredList.reduce((s, it) => s + getKarungRowMetrics(it).bOrg, 0);
   const totalKarungAnorganik = filteredList.reduce((s, it) => s + (Number(it.karungAnorganik) || 0), 0);
   const totalBeratAnorganik = filteredList.reduce((s, it) => s + getKarungRowMetrics(it).bAnorg, 0);
@@ -255,12 +275,16 @@ export const PengangkutanView: React.FC<Props> = ({
         'Tanggal Kegiatan',
         ...(showZonaColumn ? ['Zona Wilayah'] : []),
         'Pelanggan Terlayani (KK)',
-        'Karung Campur (bh)',
-        'Berat Rata Campur (kg/krg)',
-        'Total Berat Campur (kg)',
-        'Karung Organik (bh)',
-        'Berat Rata Organik (kg/krg)',
-        'Total Berat Organik (kg)',
+        ...(isOuwActive
+          ? []
+          : [
+              'Karung Campur (bh)',
+              'Berat Rata Campur (kg/krg)',
+              'Total Berat Campur (kg)',
+              'Karung Organik (bh)',
+              'Berat Rata Organik (kg/krg)',
+              'Total Berat Organik (kg)',
+            ]),
         'Karung Anorganik (bh)',
         'Berat Rata Anorganik (kg/krg)',
         'Total Berat Anorganik (kg)',
@@ -275,12 +299,9 @@ export const PengangkutanView: React.FC<Props> = ({
           it.hariTanggalLabel || it.tanggal,
           ...(showZonaColumn ? [it.zona || '-'] : []),
           it.pelangganTerlayani || 0,
-          m.kCmp,
-          m.rCmp,
-          m.bCmp,
-          m.kOrg,
-          m.rOrg,
-          m.bOrg,
+          ...(isOuwActive
+            ? []
+            : [m.kCmp, m.rCmp, m.bCmp, m.kOrg, m.rOrg, m.bOrg]),
           m.kAnorg,
           m.rAnorg,
           m.bAnorg,
@@ -380,9 +401,9 @@ export const PengangkutanView: React.FC<Props> = ({
     const exportList = getExportListForPeriod(period);
     const periodLabel = period.periodLabel;
 
-    const expKarungCampur = exportList.reduce((s, it) => s + (it.karungCampur || 0), 0);
+    const expKarungCampur = exportList.reduce((s, it) => s + getKarungRowMetrics(it).kCmp, 0);
     const expBeratCampur = exportList.reduce((s, it) => s + getKarungRowMetrics(it).bCmp, 0);
-    const expKarungOrganik = exportList.reduce((s, it) => s + (it.karungOrganik || 0), 0);
+    const expKarungOrganik = exportList.reduce((s, it) => s + getKarungRowMetrics(it).kOrg, 0);
     const expBeratOrganik = exportList.reduce((s, it) => s + getKarungRowMetrics(it).bOrg, 0);
     const expKarungAnorganik = exportList.reduce((s, it) => s + (it.karungAnorganik || 0), 0);
     const expBeratAnorganik = exportList.reduce((s, it) => s + getKarungRowMetrics(it).bAnorg, 0);
@@ -608,7 +629,19 @@ export const PengangkutanView: React.FC<Props> = ({
             };
           });
 
-          if (armEntries.length === 0) {
+          if (isOuwActive) {
+            if (armEntries.length === 0) {
+              karungNote = `Keterangan Berat per Karung (${activeOPS.nama}):  Anorganik = ${formatDensVal(defKrg.anorganik)} kg/krg`;
+            } else if (armEntries.length === 1) {
+              const e = armEntries[0];
+              karungNote = `Keterangan Berat per Karung (${activeOPS.nama} - ${e.armada}):  Anorganik = ${e.anorgText} kg/krg`;
+            } else {
+              const parts = armEntries.map(
+                e => `${e.armada} (Anorganik: ${e.anorgText} kg/krg)`
+              );
+              karungNote = `Keterangan Berat per Karung (${activeOPS.nama}):  ${parts.join('   |   ')}`;
+            }
+          } else if (armEntries.length === 0) {
             karungNote = `Keterangan Berat per Karung (${activeOPS.nama}):  Campur = ${formatDensVal(defKrg.campur)} kg/krg   |   Organik = ${formatDensVal(defKrg.organik)} kg/krg   |   Anorganik = ${formatDensVal(defKrg.anorganik)} kg/krg`;
           } else if (armEntries.length === 1) {
             const e = armEntries[0];
@@ -652,6 +685,9 @@ export const PengangkutanView: React.FC<Props> = ({
           if (karungOpsList.length > 0) {
             const opsKarungParts = karungOpsList.map(o => {
               const k = getOpsDefaultKarung(o);
+              if (isOuwOpsObj(o)) {
+                return `${o.nama} (Anorg: ${formatDensVal(k.anorganik)} kg/krg)`;
+              }
               return `${o.nama} (Campur: ${formatDensVal(k.campur)}, Org: ${formatDensVal(k.organik)}, Anorg: ${formatDensVal(k.anorganik)} kg/krg)`;
             });
             karungNote = `Keterangan Berat per Karung:  ${opsKarungParts.join('   |   ')}`;
@@ -670,10 +706,9 @@ export const PengangkutanView: React.FC<Props> = ({
         'Tanggal',
         ...(showZonaColumn ? ['Zona'] : []),
         'KK Terlayani',
-        'Krg Campur',
-        'Brt Campur (kg)',
-        'Krg Organik',
-        'Brt Organik (kg)',
+        ...(isOuwActive
+          ? []
+          : ['Krg Campur', 'Brt Campur (kg)', 'Krg Organik', 'Brt Organik (kg)']),
         'Krg Anorganik',
         'Brt Anorganik (kg)',
         'Total Krg',
@@ -687,10 +722,14 @@ export const PengangkutanView: React.FC<Props> = ({
           it.hariTanggalLabel || it.tanggal,
           ...(showZonaColumn ? [it.zona || '-'] : []),
           it.pelangganTerlayani || 0,
-          m.kCmp,
-          formatNumberID(m.bCmp, 1),
-          m.kOrg,
-          formatNumberID(m.bOrg, 1),
+          ...(isOuwActive
+            ? []
+            : [
+                m.kCmp,
+                formatNumberID(m.bCmp, 1),
+                m.kOrg,
+                formatNumberID(m.bOrg, 1),
+              ]),
           m.kAnorg,
           formatNumberID(m.bAnorg, 1),
           m.totK,
@@ -704,10 +743,14 @@ export const PengangkutanView: React.FC<Props> = ({
           'TOTAL AKUMULASI',
           ...(showZonaColumn ? ['-'] : []),
           `${expAvgPelanggan} KK (Rata²)`,
-          expKarungCampur,
-          formatNumberID(expBeratCampur, 1),
-          expKarungOrganik,
-          formatNumberID(expBeratOrganik, 1),
+          ...(isOuwActive
+            ? []
+            : [
+                expKarungCampur,
+                formatNumberID(expBeratCampur, 1),
+                expKarungOrganik,
+                formatNumberID(expBeratOrganik, 1),
+              ]),
           expKarungAnorganik,
           formatNumberID(expBeratAnorganik, 1),
           expKarungSemua,
@@ -1083,21 +1126,25 @@ export const PengangkutanView: React.FC<Props> = ({
                     KK Terlayani
                   </th>
 
-                  {/* Header Sampah Campur */}
+                  {/* Header Sampah Campur - tidak untuk OPS Ouw */}
+                  {!isOuwActive && (
                   <th
                     colSpan={3}
                     className="px-3 py-2 bg-indigo-700 text-white font-extrabold text-center tracking-wide border-r border-indigo-600 uppercase"
                   >
                     Sampah Campur
                   </th>
+                  )}
 
-                  {/* Header Sampah Organik */}
+                  {/* Header Sampah Organik - tidak untuk OPS Ouw */}
+                  {!isOuwActive && (
                   <th
                     colSpan={3}
                     className="px-3 py-2 bg-emerald-700 text-white font-extrabold text-center tracking-wide border-r border-emerald-600 uppercase"
                   >
                     Sampah Organik
                   </th>
+                  )}
 
                   {/* Header Sampah Anorganik */}
                   <th
@@ -1142,6 +1189,8 @@ export const PengangkutanView: React.FC<Props> = ({
                 {/* Sub-header Karung & Berat */}
                 <tr className="text-2xs font-mono font-semibold text-center border-b border-emerald-800">
                   {/* Campur Sub-headers */}
+                  {!isOuwActive && (
+                  <>
                   <th className="px-2 py-1.5 bg-indigo-50 text-indigo-900 border-r border-indigo-200">Karung</th>
                   <th className="px-2 py-1.5 bg-indigo-50 text-indigo-700 border-r border-indigo-200">Kg/Krg</th>
                   <th className="px-2 py-1.5 bg-indigo-100 text-indigo-950 font-bold border-r border-indigo-200">Berat (kg)</th>
@@ -1150,6 +1199,8 @@ export const PengangkutanView: React.FC<Props> = ({
                   <th className="px-2 py-1.5 bg-emerald-50 text-emerald-900 border-r border-emerald-200">Karung</th>
                   <th className="px-2 py-1.5 bg-emerald-50 text-emerald-700 border-r border-emerald-200">Kg/Krg</th>
                   <th className="px-2 py-1.5 bg-emerald-100 text-emerald-950 font-bold border-r border-emerald-200">Berat (kg)</th>
+                  </>
+                  )}
 
                   {/* Anorganik Sub-headers */}
                   <th className="px-2 py-1.5 bg-amber-50 text-amber-900 border-r border-amber-200">Karung</th>
@@ -1160,7 +1211,7 @@ export const PengangkutanView: React.FC<Props> = ({
               <tbody className="divide-y divide-slate-200 font-mono">
                 {filteredList.length === 0 ? (
                   <tr>
-                    <td colSpan={showZonaColumn ? 18 : 17} className="px-4 py-12 text-center text-slate-400 font-sans">
+                    <td colSpan={(showZonaColumn ? 18 : 17) - (isOuwActive ? 6 : 0)} className="px-4 py-12 text-center text-slate-400 font-sans">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Truck className="w-8 h-8 text-slate-300" />
                         <p className="text-sm font-medium">Belum ada catatan ritase sampah untuk periode ini.</p>
@@ -1240,7 +1291,9 @@ export const PengangkutanView: React.FC<Props> = ({
                           {item.pelangganTerlayani || 0}
                         </td>
 
-                        {/* Sampah Campur */}
+                        {/* Sampah Campur & Organik (tidak untuk OPS Ouw) */}
+                        {!isOuwActive && (
+                        <>
                         <td className="px-2 py-2 text-center text-indigo-900 bg-indigo-50/30 border-r border-slate-200">
                           {kCmp}
                         </td>
@@ -1261,6 +1314,8 @@ export const PengangkutanView: React.FC<Props> = ({
                         <td className="px-2 py-2 text-right font-bold text-emerald-900 bg-emerald-50/60 border-r border-slate-200">
                           {formatNumberID(bOrg, 1)}
                         </td>
+                        </>
+                        )}
 
                         {/* Sampah Anorganik */}
                         <td className="px-2 py-2 text-center text-amber-900 bg-amber-50/30 border-r border-slate-200">
@@ -1329,6 +1384,8 @@ export const PengangkutanView: React.FC<Props> = ({
                         </div>
                       )}
                     </td>
+                    {!isOuwActive && (
+                    <>
                     <td className="px-2 py-3 text-center bg-indigo-950 text-indigo-200">
                       {totalKarungCampur}
                     </td>
@@ -1343,6 +1400,8 @@ export const PengangkutanView: React.FC<Props> = ({
                     <td className="px-2 py-3 text-right bg-emerald-800 text-emerald-100">
                       {formatNumberID(totalBeratOrganik, 1)} kg
                     </td>
+                    </>
+                    )}
                     <td className="px-2 py-3 text-center bg-amber-950 text-amber-200">
                       {totalKarungAnorganik}
                     </td>

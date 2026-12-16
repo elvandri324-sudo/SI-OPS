@@ -313,11 +313,14 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
   const totalVolumeBak = volOrganik + volAnorganik;
 
   // Real-time calculations for Pemukiman (Metode Karung)
-  const beratCampurHasil = (Number(karungCampur) || 0) * (Number(beratRataKarungCampur) || 0);
-  const beratOrganikKarungHasil = (Number(karungOrganik) || 0) * (Number(beratRataKarungOrganik) || 0);
-  const beratAnorganikKarungHasil = (Number(karungAnorganik) || 0) * (Number(beratRataKarungAnorganik) || 0);
+  const effectiveKarungCampur = isOuw ? 0 : (Number(karungCampur) || 0);
+  const effectiveKarungOrganik = isOuw ? 0 : (Number(karungOrganik) || 0);
+  const effectiveKarungAnorganik = Number(karungAnorganik) || 0;
+  const beratCampurHasil = effectiveKarungCampur * (Number(beratRataKarungCampur) || 0);
+  const beratOrganikKarungHasil = effectiveKarungOrganik * (Number(beratRataKarungOrganik) || 0);
+  const beratAnorganikKarungHasil = effectiveKarungAnorganik * (Number(beratRataKarungAnorganik) || 0);
   const totalKarungHitung = Number(
-    ((Number(karungCampur) || 0) + (Number(karungOrganik) || 0) + (Number(karungAnorganik) || 0)).toFixed(2)
+    (effectiveKarungCampur + effectiveKarungOrganik + effectiveKarungAnorganik).toFixed(2)
   );
   const totalBeratKarungHasil = beratCampurHasil + beratOrganikKarungHasil + beratAnorganikKarungHasil;
 
@@ -392,12 +395,12 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
         zona: zonaValue,
         pelangganTerlayani: Number(pelangganTerlayani) || 0,
         // Detail Karung
-        karungCampur: Number(karungCampur) || 0,
+        karungCampur: effectiveKarungCampur,
         beratRataKarungCampur: Number(beratRataKarungCampur) || 20,
         beratCampurKg: Number(beratCampurHasil.toFixed(1)),
-        karungOrganik: Number(karungOrganik) || 0,
+        karungOrganik: effectiveKarungOrganik,
         beratRataKarungOrganik: Number(beratRataKarungOrganik) || getDefaultOrgKarungKg(currentSelectedOps),
-        karungAnorganik: Number(karungAnorganik) || 0,
+        karungAnorganik: effectiveKarungAnorganik,
         beratRataKarungAnorganik: Number(beratRataKarungAnorganik) || getDefaultAnorgKarungKg(currentSelectedOps),
         totalKarung: totalKarungHitung,
         // Berat masing-masing kategori (murni sesuai jumlah karung * berat per karung)
@@ -1029,7 +1032,11 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                     }`}
                   >
                     <Package className="w-4 h-4" />
-                    <span>Alat Ukur Karung (Campur, Organik, Anorganik)</span>
+                    <span>
+                      {isOuw
+                        ? 'Alat Ukur Karung (Khusus Anorganik)'
+                        : 'Alat Ukur Karung (Campur, Organik, Anorganik)'}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1065,8 +1072,9 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    {/* Card 1: Sampah Campur (Purple/Indigo) */}
+                  <div className={`grid grid-cols-1 ${isOuw ? '' : 'md:grid-cols-3'} gap-3`}>
+                    {/* Card 1: Sampah Campur (Purple/Indigo) - tidak untuk OPS Ouw */}
+                    {!isOuw && (
                     <div className="p-3.5 bg-indigo-50/70 border border-indigo-200 rounded-xl space-y-3">
                       <div className="flex items-center justify-between border-b border-indigo-200 pb-2">
                         <span className="text-xs font-bold text-indigo-950 uppercase tracking-wider flex items-center gap-1.5">
@@ -1123,8 +1131,10 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                         </div>
                       </div>
                     </div>
+                    )}
 
-                    {/* Card 2: Sampah Organik (Green/Emerald) */}
+                    {/* Card 2: Sampah Organik (Green/Emerald) - tidak untuk OPS Ouw */}
+                    {!isOuw && (
                     <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3">
                       <div className="flex items-center justify-between border-b border-emerald-200 pb-2">
                         <span className="text-xs font-bold text-emerald-950 uppercase tracking-wider flex items-center gap-1.5">
@@ -1181,6 +1191,7 @@ export const ModalFormPengangkutan: React.FC<Props> = ({
                         </div>
                       </div>
                     </div>
+                    )}
 
                     {/* Card 3: Sampah Anorganik (Yellow/Amber) */}
                     <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-xl space-y-3">

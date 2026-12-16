@@ -678,11 +678,11 @@ export function getKarungWeights(
     kodeUpper.includes('OUW') ||
     kodeUpper.includes('OW');
 
-  const kCmp = Math.max(0, Number(item.karungCampur) || 0);
+  const kCmp = isOuw ? 0 : Math.max(0, Number(item.karungCampur) || 0);
   const rCmp = Math.max(0.1, Number(item.beratRataKarungCampur) || 20);
   const bCmp = Number((kCmp * rCmp).toFixed(1));
 
-  const kOrg = Math.max(0, Number(item.karungOrganik) || 0);
+  const kOrg = isOuw ? 0 : Math.max(0, Number(item.karungOrganik) || 0);
   const rOrg = Math.max(0.1, Number(item.beratRataKarungOrganik) || (isRhun ? 15 : 25));
   const bOrg = Number((kOrg * rOrg).toFixed(1));
 

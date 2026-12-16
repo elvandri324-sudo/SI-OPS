@@ -433,55 +433,71 @@ export const ModalFormOPS: React.FC<Props> = ({
             </div>
 
             {/* Standar Berat Rata-rata per Karung */}
-            <div className="p-3 bg-white border border-emerald-200 rounded-lg space-y-2">
-              <span className="text-xs font-bold text-emerald-900 block">
-                🎒 Standar Berat Rata-rata per Karung (Kg/Karung)
-              </span>
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                <div>
-                  <label className="block text-slate-600 mb-1">Karung Campur</label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      step="any"
-                      min="0.1"
-                      value={beratRataKarungCampurDefault}
-                      onChange={e => setBeratRataKarungCampurDefault(Number(e.target.value))}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono pr-7"
-                    />
-                    <span className="absolute right-2 top-1.5 text-2xs text-slate-400 font-bold">Kg</span>
+            {(() => {
+              const isOuwOPSForm =
+                (editingOPS?.id || '').toLowerCase() === 'ops-ouw' ||
+                (editingOPS?.id || '').toLowerCase().includes('ouw') ||
+                nama.toLowerCase().includes('ouw') ||
+                kode.toUpperCase().includes('OUW') ||
+                kode.toUpperCase().includes('OW');
+              return (
+                <div className="p-3 bg-white border border-emerald-200 rounded-lg space-y-2">
+                  <span className="text-xs font-bold text-emerald-900 block">
+                    🎒 Standar Berat Rata-rata per Karung (Kg/Karung)
+                  </span>
+                  <div className={`grid ${isOuwOPSForm ? 'grid-cols-1' : 'grid-cols-3'} gap-2 text-xs`}>
+                    {!isOuwOPSForm && (
+                      <>
+                        <div>
+                          <label className="block text-slate-600 mb-1">Karung Campur</label>
+                          <div className="relative">
+                            <input
+                              type="number"
+                              step="any"
+                              min="0.1"
+                              value={beratRataKarungCampurDefault}
+                              onChange={e => setBeratRataKarungCampurDefault(Number(e.target.value))}
+                              className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-mono pr-7"
+                            />
+                            <span className="absolute right-2 top-1.5 text-2xs text-slate-400 font-bold">Kg</span>
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-emerald-800 font-medium mb-1">Karung Organik</label>
+                          <div className="relative">
+                            <input
+                              type="number"
+                              step="any"
+                              min="0.1"
+                              value={beratRataKarungOrganikDefault}
+                              onChange={e => setBeratRataKarungOrganikDefault(Number(e.target.value))}
+                              className="w-full px-2.5 py-1.5 border border-emerald-300 rounded-md font-mono text-emerald-900 pr-7"
+                            />
+                            <span className="absolute right-2 top-1.5 text-2xs text-emerald-600 font-bold">Kg</span>
+                          </div>
+                        </div>
+                      </>
+                    )}
+                    <div>
+                      <label className="block text-amber-800 font-medium mb-1">
+                        {isOuwOPSForm ? 'Karung Anorganik (Khusus OPS Ouw)' : 'Karung Anorganik'}
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          step="any"
+                          min="0.1"
+                          value={beratRataKarungAnorganikDefault}
+                          onChange={e => setBeratRataKarungAnorganikDefault(Number(e.target.value))}
+                          className="w-full px-2.5 py-1.5 border border-amber-300 rounded-md font-mono text-amber-900 pr-7"
+                        />
+                        <span className="absolute right-2 top-1.5 text-2xs text-amber-600 font-bold">Kg</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <label className="block text-emerald-800 font-medium mb-1">Karung Organik</label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      step="any"
-                      min="0.1"
-                      value={beratRataKarungOrganikDefault}
-                      onChange={e => setBeratRataKarungOrganikDefault(Number(e.target.value))}
-                      className="w-full px-2.5 py-1.5 border border-emerald-300 rounded-md font-mono text-emerald-900 pr-7"
-                    />
-                    <span className="absolute right-2 top-1.5 text-2xs text-emerald-600 font-bold">Kg</span>
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-amber-800 font-medium mb-1">Karung Anorganik</label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      step="any"
-                      min="0.1"
-                      value={beratRataKarungAnorganikDefault}
-                      onChange={e => setBeratRataKarungAnorganikDefault(Number(e.target.value))}
-                      className="w-full px-2.5 py-1.5 border border-amber-300 rounded-md font-mono text-amber-900 pr-7"
-                    />
-                    <span className="absolute right-2 top-1.5 text-2xs text-amber-600 font-bold">Kg</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+              );
+            })()}
 
             {/* Standar Dimensi Bak & Densitas */}
             <div className="space-y-2">
