@@ -5,7 +5,7 @@ import {
   TransaksiPengangkutan,
   KomposisiConfig,
 } from '../types/ops';
-import { formatNumberID, downloadCSV, MONTH_SHORT_ID, parseYearMonthFromDate, getPengangkutanWeightsKg } from '../utils/format';
+import { formatNumberID, downloadCSV, MONTH_SHORT_ID, MONTH_NAMES_ID, parseYearMonthFromDate, getPengangkutanWeightsKg } from '../utils/format';
 import { downloadPDF } from '../utils/pdfExport';
 import {
   ModalExportPDFPeriode,
@@ -68,6 +68,8 @@ export const KomposisiView: React.FC<Props> = ({
   const [activeTab, setActiveTab] = useState<'all' | 'charts' | 'tables'>('all');
   const [pieMode, setPieMode] = useState<'komposisi' | 'plastik'>('komposisi');
   const [trendMode, setTrendMode] = useState<'tong' | 'fraksi' | 'plastik'>('tong');
+  const [startMonth, setStartMonth] = useState<number>(1);
+  const [endMonth, setEndMonth] = useState<number>(12);
   const [showConfigModal, setShowConfigModal] = useState<boolean>(false);
   const [configForm, setConfigForm] = useState<KomposisiConfig>(komposisiConfig);
   const [isExportPDFModalOpen, setIsExportPDFModalOpen] = useState<boolean>(false);
@@ -173,8 +175,44 @@ export const KomposisiView: React.FC<Props> = ({
     });
   };
 
-  // Monthly aggregations for 12 months (Jan - Dec) of selectedYear
-  const monthlyRows = buildMonthlyRowsForYear(selectedYear);
+  // Monthly aggregations for 12 months (Jan - Dec) of selectedYear, filtered by selected month range
+  const allMonthlyRows = buildMonthlyRowsForYear(selectedYear);
+  const monthlyRows = allMonthlyRows.filter(
+    r => r.monthNum >= startMonth && r.monthNum <= endMonth
+  );
+
+  const isFullYear = startMonth === 1 && endMonth === 12;
+  const selectedMonthCount = endMonth - startMonth + 1;
+  const periodBadgeLabel = isFullYear
+    ? `Tahun ${selectedYear}`
+    : startMonth === endMonth
+    ? `${MONTH_NAMES_ID[startMonth - 1]} ${selectedYear}`
+    : `${MONTH_SHORT_ID[startMonth - 1]} – ${MONTH_SHORT_ID[endMonth - 1]} ${selectedYear}`;
+  const periodLongLabel = isFullYear
+    ? `Tahun ${selectedYear}`
+    : startMonth === endMonth
+    ? `${MONTH_NAMES_ID[startMonth - 1]} ${selectedYear}`
+    : `${MONTH_NAMES_ID[startMonth - 1]} – ${MONTH_NAMES_ID[endMonth - 1]} ${selectedYear}`;
+  const periodFileSuffix = isFullYear
+    ? `${selectedYear}`
+    : startMonth === endMonth
+    ? `${MONTH_SHORT_ID[startMonth - 1]}_${selectedYear}`
+    : `${MONTH_SHORT_ID[startMonth - 1]}-${MONTH_SHORT_ID[endMonth - 1]}_${selectedYear}`;
+
+  const handleChangeStartMonth = (val: number) => {
+    setStartMonth(val);
+    if (val > endMonth) setEndMonth(val);
+  };
+
+  const handleChangeEndMonth = (val: number) => {
+    setEndMonth(val);
+    if (val < startMonth) setStartMonth(val);
+  };
+
+  const applyMonthPreset = (from: number, to: number) => {
+    setStartMonth(from);
+    setEndMonth(to);
+  };
 
   const availableYears = Array.from(
     new Set([
@@ -246,8 +284,8 @@ export const KomposisiView: React.FC<Props> = ({
   ];
 
   // 3. Dataset Tren Pelanggan Terlayani
-  const pelangganTrendData = monthlyRows.map((r, i) => ({
-    bulan: MONTH_SHORT_ID[i],
+  const pelangganTrendData = monthlyRows.map(r => ({
+    bulan: r.bulanShort,
     bulanFull: r.monthLabel,
     pelangganAktif: r.activePelanggan,
     avgServed: r.avgServed,
@@ -272,22 +310,39 @@ export const KomposisiView: React.FC<Props> = ({
       `Popok & Pembalut ${komposisiConfig.popokPembalutPct}% (Kg)`,
       `Lain-lain ${komposisiConfig.lainnyaPct}% (Kg)`,
     ];
-    const rows = monthlyRows.map(r => [
-      r.monthLabel,
-      r.activePelanggan,
-      r.avgServed,
-      r.totalHijauKg,
-      r.totalKuningKg,
-      r.totalSampah,
-      r.organikKg.toFixed(1),
-      r.plastikKg.toFixed(1),
-      r.kertasKg.toFixed(1),
-      r.kacaKg.toFixed(1),
-      r.logamKg.toFixed(1),
-      r.popokKg.toFixed(1),
-      r.lainKg.toFixed(1),
-    ]);
-    downloadCSV(`Komposisi_Sampah_${activeOPS.kode}_${selectedYear}.csv`, headers, rows);
+    const rows = [
+      ...monthlyRows.map(r => [
+        r.monthLabel,
+        r.activePelanggan,
+        r.avgServed,
+        r.totalHijauKg,
+        r.totalKuningKg,
+        r.totalSampah,
+        r.organikKg.toFixed(1),
+        r.plastikKg.toFixed(1),
+        r.kertasKg.toFixed(1),
+        r.kacaKg.toFixed(1),
+        r.logamKg.toFixed(1),
+        r.popokKg.toFixed(1),
+        r.lainKg.toFixed(1),
+      ]),
+      [
+        isFullYear ? 'TOTAL' : `TOTAL (${periodBadgeLabel})`,
+        activePelangganCount,
+        avgServedOverall,
+        totalAllHijau.toFixed(1),
+        totalAllKuning.toFixed(1),
+        totalAllSampah.toFixed(1),
+        totalAllOrganik.toFixed(1),
+        totalAllPlastik.toFixed(1),
+        totalAllKertas.toFixed(1),
+        totalAllKaca.toFixed(1),
+        totalAllLogam.toFixed(1),
+        totalAllPopok.toFixed(1),
+        totalAllLain.toFixed(1),
+      ],
+    ];
+    downloadCSV(`Komposisi_Sampah_${activeOPS.kode}_${periodFileSuffix}.csv`, headers, rows);
   };
 
   const handleExportPDF = () => {
@@ -501,7 +556,7 @@ export const KomposisiView: React.FC<Props> = ({
                 Komposisi Sampah &amp; Karakterisasi Plastik
               </h2>
               <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                Tahun {selectedYear}
+                {periodBadgeLabel}
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -586,6 +641,88 @@ export const KomposisiView: React.FC<Props> = ({
         </div>
       </div>
 
+      {/* Filter Rentang Bulan */}
+      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mr-1">
+            <Calendar className="w-4 h-4 text-teal-600 shrink-0" />
+            <span>Rentang Bulan:</span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <select
+              aria-label="Dari bulan"
+              value={startMonth}
+              onChange={e => handleChangeStartMonth(Number(e.target.value))}
+              className="px-2.5 py-1.5 text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer"
+            >
+              {MONTH_NAMES_ID.map((name, idx) => (
+                <option key={idx + 1} value={idx + 1}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs font-semibold text-slate-400">s/d</span>
+            <select
+              aria-label="Sampai bulan"
+              value={endMonth}
+              onChange={e => handleChangeEndMonth(Number(e.target.value))}
+              className="px-2.5 py-1.5 text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer"
+            >
+              {MONTH_NAMES_ID.map((name, idx) => (
+                <option key={idx + 1} value={idx + 1}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-1 rounded-lg">
+            {selectedMonthCount} Bulan Dipilih
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { label: '1 Tahun', from: 1, to: 12 },
+            { label: 'TW 1', from: 1, to: 3 },
+            { label: 'TW 2', from: 4, to: 6 },
+            { label: 'TW 3', from: 7, to: 9 },
+            { label: 'TW 4', from: 10, to: 12 },
+            { label: 'Sem 1', from: 1, to: 6 },
+            { label: 'Sem 2', from: 7, to: 12 },
+          ].map(preset => {
+            const isActive = startMonth === preset.from && endMonth === preset.to;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => applyMonthPreset(preset.from, preset.to)}
+                className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-teal-700 text-white border-teal-700 shadow-2xs'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+
+          {!isFullYear && (
+            <button
+              type="button"
+              onClick={() => applyMonthPreset(1, 12)}
+              className="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors flex items-center gap-1 cursor-pointer"
+              title="Reset ke semua bulan (Januari – Desember)"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Reset</span>
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* KPI HIGHLIGHT CARDS */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Card 1: Total Sampah Terkelola */}
@@ -596,7 +733,7 @@ export const KomposisiView: React.FC<Props> = ({
               Total Sampah
             </span>
             <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-md font-sans">
-              Tahun {selectedYear}
+              {periodBadgeLabel}
             </span>
           </div>
           <div className="text-xl sm:text-2xl font-black text-slate-900 font-mono mt-0.5">
@@ -686,8 +823,8 @@ export const KomposisiView: React.FC<Props> = ({
                     <PieChartIcon className="w-4 h-4 text-indigo-600" />
                     <span>
                       {pieMode === 'komposisi'
-                        ? `Komposisi 7 Fraksi Sampah (${selectedYear})`
-                        : `Karakterisasi 7 Polimer Plastik (${selectedYear})`}
+                        ? `Komposisi 7 Fraksi Sampah (${periodBadgeLabel})`
+                        : `Karakterisasi 7 Polimer Plastik (${periodBadgeLabel})`}
                     </span>
                   </h3>
                   <p className="text-[11px] text-slate-500 mt-0.5">
@@ -817,7 +954,7 @@ export const KomposisiView: React.FC<Props> = ({
               {/* Footer Note */}
               <div className="pt-3 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between">
                 <span>
-                  Basis Karakterisasi: <strong>{activeOPS.nama}</strong> ({selectedYear})
+                  Basis Karakterisasi: <strong>{activeOPS.nama}</strong> ({periodBadgeLabel})
                 </span>
                 <span className="italic text-slate-400">
                   Total 100% Fraksi
@@ -835,7 +972,7 @@ export const KomposisiView: React.FC<Props> = ({
                 <div>
                   <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
                     <TrendingUp className="w-4 h-4 text-emerald-600" />
-                    <span>Tren Pelanggan Terlayani &amp; Cakupan Layanan ({selectedYear})</span>
+                    <span>Tren Pelanggan Terlayani &amp; Cakupan Layanan ({periodBadgeLabel})</span>
                   </h3>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     Perbandingan rata-rata KK terlayani per ritase terhadap total pelanggan aktif terdaftar
@@ -983,14 +1120,14 @@ export const KomposisiView: React.FC<Props> = ({
                   <BarChart3 className="w-4 h-4 text-teal-600" />
                   <span>
                     {trendMode === 'tong'
-                      ? `Tren Timbulan Tong Hijau (Organik) vs Tong Kuning (Anorganik) - ${selectedYear}`
+                      ? `Tren Timbulan Tong Hijau (Organik) vs Tong Kuning (Anorganik) - ${periodBadgeLabel}`
                       : trendMode === 'fraksi'
-                      ? `Tren Timbulan 7 Fraksi Sampah Bulanan (${selectedYear})`
-                      : `Tren Karakterisasi 7 Polimer Plastik Bulanan (${selectedYear})`}
+                      ? `Tren Timbulan 7 Fraksi Sampah Bulanan (${periodBadgeLabel})`
+                      : `Tren Karakterisasi 7 Polimer Plastik Bulanan (${periodBadgeLabel})`}
                   </span>
                 </h3>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Visualisasi fluktuasi berat timbulan sampah (Kg) setiap bulan sepanjang tahun {selectedYear}
+                  Visualisasi fluktuasi berat timbulan sampah (Kg) pada periode {periodLongLabel}
                 </p>
               </div>
 
@@ -1162,10 +1299,10 @@ export const KomposisiView: React.FC<Props> = ({
             <div className="px-5 py-3.5 bg-teal-800 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
                 <h3 className="font-bold text-xs uppercase tracking-wider">
-                  Rekapitulasi Komposisi Sampah Bulanan Tahun {selectedYear}
+                  Rekapitulasi Komposisi Sampah Bulanan {periodLongLabel}
                 </h3>
                 <p className="text-[11px] text-teal-200">
-                  Data timbulan per bulan dengan pembagian 7 fraksi material
+                  Data timbulan {isFullYear ? 'per bulan' : `${selectedMonthCount} bulan terpilih`} dengan pembagian 7 fraksi material
                 </p>
               </div>
               <span className="text-xs text-teal-200 font-mono self-start sm:self-auto">
@@ -1272,7 +1409,9 @@ export const KomposisiView: React.FC<Props> = ({
                 {/* Total Footer Row */}
                 <tfoot className="bg-slate-100 font-mono font-bold text-slate-900 border-t-2 border-slate-300">
                   <tr>
-                    <td className="px-3 py-2.5 text-center font-sans">TOTAL</td>
+                    <td className="px-3 py-2.5 text-center font-sans">
+                      {isFullYear ? 'TOTAL' : `TOTAL (${selectedMonthCount} Bln)`}
+                    </td>
                     <td className="px-3 py-2.5 text-center tabular-nums">{activePelangganCount}</td>
                     <td className="px-3 py-2.5 text-center tabular-nums text-indigo-900">
                       {avgServedOverall}
@@ -1318,7 +1457,7 @@ export const KomposisiView: React.FC<Props> = ({
             <div className="px-5 py-3.5 bg-teal-800 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
                 <h3 className="font-bold text-xs uppercase tracking-wider">
-                  Rincian Fraksi 7 Jenis Sampah Plastik ({selectedYear})
+                  Rincian Fraksi 7 Jenis Sampah Plastik ({periodBadgeLabel})
                 </h3>
                 <p className="text-[11px] text-teal-200">
                   Klasifikasi jenis polimer plastik untuk daur ulang dan ekonomi sirkular
@@ -1631,8 +1770,8 @@ export const KomposisiView: React.FC<Props> = ({
         subtitle={activeOPS.nama}
         defaultYear={selectedYear}
         availableYears={availableYears}
-        defaultStartMonth={1}
-        defaultEndMonth={12}
+        defaultStartMonth={startMonth}
+        defaultEndMonth={endMonth}
         getPreviewCount={period => ({
           count: (pengangkutanList || []).filter(p => isDateInExportPeriod(p?.tanggal, period)).length,
           unitLabel: 'rit sampah',
