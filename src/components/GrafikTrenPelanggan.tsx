@@ -3,8 +3,10 @@ import {
   ResponsiveContainer,
   AreaChart,
   BarChart,
+  LineChart,
   Area,
   Bar,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -13,49 +15,143 @@ import {
 } from 'recharts';
 import { BtnCopyGrafik } from './BtnCopyGrafik';
 import { OPSProfile, Pelanggan } from '../types/ops';
-import { MONTH_NAMES_ID, MONTH_SHORT_ID, downloadCSV } from '../utils/format';
-import { downloadPDF } from '../utils/pdfExport';
+import { MONTH_NAMES_ID, MONTH_SHORT_ID, downloadCSV, formatNumberID } from '../utils/format';
+import { downloadPDF, getPDFTableLayoutMetrics, measurePDFTextWidth } from '../utils/pdfExport';
 import {
   Users,
-  UserPlus,
   UserMinus,
   TrendingUp,
   Download,
   FileText,
-  Calendar,
   BarChart3,
   AreaChart as AreaChartIcon,
+  LineChart as LineChartIcon,
   Table as TableIcon,
   ShieldCheck,
   UserCheck,
 } from 'lucide-react';
 
+const OPS_LINE_COLORS = [
+  '#0d9488',
+  '#2563eb',
+  '#d97706',
+  '#e11d48',
+  '#7c3aed',
+  '#059669',
+  '#0891b2',
+  '#ea580c',
+];
+
 interface Props {
   activeOPS: OPSProfile;
+  opsList?: OPSProfile[];
   pelangganList: Pelanggan[];
   selectedYear: number;
 }
 
 export const GrafikTrenPelanggan: React.FC<Props> = ({
   activeOPS,
+  opsList = [],
   pelangganList,
   selectedYear,
 }) => {
-  const [chartMode, setChartMode] = useState<'area' | 'bar' | 'table'>('area');
+  const isAllOPS = activeOPS.id === 'all';
+  const [chartMode, setChartMode] = useState<'area' | 'perOps' | 'bar' | 'table'>('area');
   const chartContainerRef = useRef<HTMLDivElement>(null);
+
+  const opsMap = useMemo(() => {
+    const map = new Map<string, OPSProfile>();
+    opsList.forEach(o => {
+      if (o && o.id) map.set(o.id, o);
+    });
+    return map;
+  }, [opsList]);
+
+  const getOpsLabel = (opsId: string): string => {
+    const found = opsMap.get(opsId);
+    if (found?.nama) return found.nama;
+    if (opsId === 'ops-tanah-rata') return 'OPS Tanah Rata';
+    if (opsId === 'ops-mekar-asri') return 'OPS Mekar Asri';
+    if (opsId === 'ops-pulau-rhun') return 'OPS Pulau Rhun';
+    if (opsId === 'ops-ouw') return 'OPS Negeri Ouw';
+    if (opsId === 'ops-mahu' || opsId === 'ops-mh') return 'OPS Negeri Mahu';
+    return found?.kode || 'OPS Lainnya';
+  };
 
   // Filter customers belonging to the active OPS
   const relevantPelanggan = useMemo(() => {
     return pelangganList.filter(
-      p => activeOPS.id === 'all' || p.opsId === activeOPS.id
+      p => isAllOPS || p.opsId === activeOPS.id
     );
-  }, [pelangganList, activeOPS.id]);
+  }, [pelangganList, activeOPS.id, isAllOPS]);
 
   // Overall counts
   const totalWarga = relevantPelanggan.length;
   const totalAktif = relevantPelanggan.filter(p => p.status === 'Aktif').length;
   const totalBerhenti = relevantPelanggan.filter(p => p.status === 'Berhenti').length;
   const tingkatRetensi = totalWarga > 0 ? Number(((totalAktif / totalWarga) * 100).toFixed(1)) : 100;
+
+  const isPelangganAktifDiAkhirBulan = (p: Pelanggan, year: number, monthNum: number) => {
+    const monthStr = String(monthNum).padStart(2, '0');
+    const monthEnd = `${year}-${monthStr}-31`;
+    const mulai = String(p?.tanggalMulai || '').slice(0, 10) || `${year}-01-01`;
+    if (mulai > monthEnd) return false;
+    const tglBerhenti = String(p?.tanggalBerhenti || '').slice(0, 10);
+    if (p.status === 'Berhenti' && tglBerhenti) {
+      return tglBerhenti > monthEnd;
+    }
+    return true;
+  };
+
+  // Per-OPS series & recap for combined All OPS view
+  const perOpsData = useMemo(() => {
+    if (!isAllOPS) return [];
+    const orderedIds: string[] = [];
+    const seen = new Set<string>();
+    opsList.forEach(o => {
+      if (o && o.id && o.id !== 'all' && !seen.has(o.id)) {
+        seen.add(o.id);
+        orderedIds.push(o.id);
+      }
+    });
+    relevantPelanggan.forEach(p => {
+      if (p.opsId && p.opsId !== 'all' && !seen.has(p.opsId)) {
+        seen.add(p.opsId);
+        orderedIds.push(p.opsId);
+      }
+    });
+
+    const grouped = new Map<string, Pelanggan[]>();
+    relevantPelanggan.forEach(p => {
+      const key = p.opsId || 'unknown';
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key)!.push(p);
+    });
+    if (grouped.has('unknown') && !seen.has('unknown')) {
+      orderedIds.push('unknown');
+    }
+
+    return orderedIds.map((opsId, idx) => {
+      const pels = grouped.get(opsId) || [];
+      const monthlyAktif = Array.from({ length: 12 }, (_, mIdx) =>
+        pels.filter(p => isPelangganAktifDiAkhirBulan(p, selectedYear, mIdx + 1)).length
+      );
+      const total = pels.length;
+      const aktif = pels.filter(p => p.status === 'Aktif').length;
+      const berhenti = total - aktif;
+      const retensi = total > 0 ? Number(((aktif / total) * 100).toFixed(1)) : 100;
+      return {
+        opsId,
+        opsName: opsId === 'unknown' ? 'OPS Lainnya' : getOpsLabel(opsId),
+        color: OPS_LINE_COLORS[idx % OPS_LINE_COLORS.length],
+        monthlyAktif,
+        total,
+        aktif,
+        berhenti,
+        retensi,
+      };
+    });
+  }, [isAllOPS, opsList, relevantPelanggan, selectedYear, opsMap]);
 
   // Monthly customer trajectory for 12 months
   const monthlyData = useMemo(() => {
@@ -64,37 +160,23 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
       const monthStr = String(monthNum).padStart(2, '0');
       const monthPrefix = `${selectedYear}-${monthStr}`;
 
-      // Pelanggan yang mulai ikut layanan di bulan ini
       const baru = relevantPelanggan.filter(p => {
-        const mulai = String(p?.tanggalMulai || '');
-        if (!mulai) return false;
-        return mulai.startsWith(monthPrefix);
+        const mulai = String(p?.tanggalMulai || '').slice(0, 10);
+        return Boolean(mulai) && mulai.startsWith(monthPrefix);
       }).length;
 
-      // Pelanggan yang berhenti di bulan ini
       const berhenti = relevantPelanggan.filter(p => {
-        const tglBerhenti = String(p?.tanggalBerhenti || '');
-        if (p.status !== 'Berhenti' || !tglBerhenti) return false;
-        return tglBerhenti.startsWith(monthPrefix);
+        const tglBerhenti = String(p?.tanggalBerhenti || '').slice(0, 10);
+        return p.status === 'Berhenti' && Boolean(tglBerhenti) && tglBerhenti.startsWith(monthPrefix);
       }).length;
 
-      // Pelanggan aktif kumulatif pada akhir bulan ini
-      const aktifKumulatif = relevantPelanggan.filter(p => {
-        const mulai = String(p?.tanggalMulai || '') || `${selectedYear}-01-01`;
-        const hasStarted = mulai <= `${selectedYear}-${monthStr}-31`;
-        if (!hasStarted) return false;
-
-        const tglBerhenti = String(p?.tanggalBerhenti || '');
-        if (p.status === 'Berhenti' && tglBerhenti) {
-          const hasStopped = tglBerhenti <= `${selectedYear}-${monthStr}-31`;
-          return !hasStopped;
-        }
-        return true;
-      }).length;
+      const aktifKumulatif = relevantPelanggan.filter(p =>
+        isPelangganAktifDiAkhirBulan(p, selectedYear, monthNum)
+      ).length;
 
       const netGrowth = baru - berhenti;
 
-      return {
+      const row: Record<string, string | number> = {
         bulan: MONTH_SHORT_ID[idx],
         bulanLengkap: MONTH_NAMES_ID[idx],
         monthNum,
@@ -103,11 +185,49 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
         pelangganAktifKumulatif: aktifKumulatif,
         netGrowth,
       };
+
+      if (isAllOPS) {
+        perOpsData.forEach(series => {
+          row[series.opsId] = series.monthlyAktif[idx];
+        });
+      }
+
+      return row;
     });
-  }, [relevantPelanggan, selectedYear]);
+  }, [relevantPelanggan, selectedYear, isAllOPS, perOpsData]);
+
+  // Effective chart mode (fall back if single OPS is selected while on 'perOps')
+  const effectiveChartMode = !isAllOPS && chartMode === 'perOps' ? 'area' : chartMode;
 
   // Export CSV
   const handleExportCSV = () => {
+    if (isAllOPS && perOpsData.length > 0) {
+      const headers = [
+        'No',
+        'Nama OPS',
+        ...MONTH_SHORT_ID,
+        'Aktif Saat Ini (KK)',
+        'Berhenti (KK)',
+        'Retensi (%)',
+      ];
+      const monthlySums = Array.from({ length: 12 }, (_, idx) =>
+        perOpsData.reduce((s, r) => s + r.monthlyAktif[idx], 0)
+      );
+      const rows = [
+        ...perOpsData.map((r, idx) => [
+          idx + 1,
+          r.opsName,
+          ...r.monthlyAktif,
+          r.aktif,
+          r.berhenti,
+          r.retensi,
+        ]),
+        ['', 'TOTAL GABUNGAN', ...monthlySums, totalAktif, totalBerhenti, tingkatRetensi],
+      ];
+      downloadCSV(`Tren_Pertumbuhan_Pelanggan_Gabungan_${selectedYear}.csv`, headers, rows);
+      return;
+    }
+
     const headers = [
       'Bulan',
       'Pelanggan Baru Bergabung (KK)',
@@ -140,16 +260,79 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
       m.bulanLengkap,
       `+${m.pelangganBaru} KK`,
       `-${m.pelangganBerhenti} KK`,
-      m.netGrowth >= 0 ? `+${m.netGrowth} KK` : `${m.netGrowth} KK`,
+      Number(m.netGrowth) >= 0 ? `+${m.netGrowth} KK` : `${m.netGrowth} KK`,
       `${m.pelangganAktifKumulatif} KK`,
     ]);
+
+    const extraTables =
+      isAllOPS && perOpsData.length > 0
+        ? (() => {
+            const opsHeaders = ['No', 'Nama OPS', ...MONTH_SHORT_ID, 'Aktif', 'Berhenti', 'Retensi'];
+            const monthlySums = Array.from({ length: 12 }, (_, idx) =>
+              perOpsData.reduce((s, r) => s + r.monthlyAktif[idx], 0)
+            );
+            const opsRows = perOpsData.map((r, idx) => [
+              idx + 1,
+              r.opsName,
+              ...r.monthlyAktif.map(v => formatNumberID(v, 0)),
+              formatNumberID(r.aktif, 0),
+              formatNumberID(r.berhenti, 0),
+              `${r.retensi}%`,
+            ]);
+            const opsFootRows = [
+              [
+                '',
+                'TOTAL GABUNGAN',
+                ...monthlySums.map(v => formatNumberID(v, 0)),
+                formatNumberID(totalAktif, 0),
+                formatNumberID(totalBerhenti, 0),
+                `${tingkatRetensi}%`,
+              ],
+            ];
+            const { fontSize: tblFontSize, horizPadding: tblHorizPad } =
+              getPDFTableLayoutMetrics(opsHeaders.length);
+            const colWidths = opsHeaders.map((h, cIdx) => {
+              let maxW = measurePDFTextWidth(String(h), tblFontSize, 'bold');
+              opsRows.forEach(row => {
+                const w = measurePDFTextWidth(String(row[cIdx] ?? ''), tblFontSize, 'normal');
+                if (w > maxW) maxW = w;
+              });
+              opsFootRows.forEach(row => {
+                const w = measurePDFTextWidth(String(row[cIdx] ?? ''), tblFontSize, 'bold');
+                if (w > maxW) maxW = w;
+              });
+              return Math.ceil((maxW + tblHorizPad + 1.0) * 10) / 10;
+            });
+            const reqW = colWidths.reduce((s, w) => s + w, 0);
+            const spareW = Math.max(0, 273 - reqW);
+            const columnStyles: Record<
+              number,
+              { cellWidth?: number; halign?: 'left' | 'center' | 'right' }
+            > = {};
+            opsHeaders.forEach((_, cIdx) => {
+              columnStyles[cIdx] = {
+                cellWidth: Math.round((colWidths[cIdx] + (cIdx === 1 ? spareW : 0)) * 10) / 10,
+                halign: cIdx === 1 ? 'left' : 'center',
+              };
+            });
+            return [
+              {
+                title: `REKAP TREN PELANGGAN AKTIF PER OPS (${selectedYear})`,
+                headers: opsHeaders,
+                rows: opsRows,
+                footRows: opsFootRows,
+                columnStyles,
+              },
+            ];
+          })()
+        : undefined;
 
     downloadPDF({
       filename: `Tren_Pertumbuhan_Pelanggan_${activeOPS.kode}_${selectedYear}.pdf`,
       title: `TREN PERTUMBUHAN PELANGGAN WARGA (${selectedYear})`,
       subtitle: `Organisasi: ${activeOPS.nama} | Tahun: ${selectedYear}`,
       opsName: activeOPS.nama,
-      orientation: 'portrait',
+      orientation: isAllOPS ? 'landscape' : 'portrait',
       summaryItems: [
         { label: 'Total Terdaftar', value: `${totalWarga} KK` },
         { label: 'Pelanggan Aktif', value: `${totalAktif} KK` },
@@ -158,6 +341,7 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
       ],
       headers,
       rows,
+      extraTables,
     });
   };
 
@@ -218,14 +402,14 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Chart mode switcher */}
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+          <div className="flex flex-wrap items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
             <button
               type="button"
               onClick={() => setChartMode('area')}
               className={`px-3 py-1.5 text-xs font-semibold rounded-md flex items-center gap-1.5 transition-all cursor-pointer ${
-                chartMode === 'area'
+                effectiveChartMode === 'area'
                   ? 'bg-teal-700 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -233,11 +417,25 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
               <AreaChartIcon className="w-3.5 h-3.5" />
               <span>Area Kumulatif</span>
             </button>
+            {isAllOPS && perOpsData.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setChartMode('perOps')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md flex items-center gap-1.5 transition-all cursor-pointer ${
+                  effectiveChartMode === 'perOps'
+                    ? 'bg-teal-700 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <LineChartIcon className="w-3.5 h-3.5" />
+                <span>Per OPS</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setChartMode('bar')}
               className={`px-3 py-1.5 text-xs font-semibold rounded-md flex items-center gap-1.5 transition-all cursor-pointer ${
-                chartMode === 'bar'
+                effectiveChartMode === 'bar'
                   ? 'bg-teal-700 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -249,7 +447,7 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
               type="button"
               onClick={() => setChartMode('table')}
               className={`px-3 py-1.5 text-xs font-semibold rounded-md flex items-center gap-1.5 transition-all cursor-pointer ${
-                chartMode === 'table'
+                effectiveChartMode === 'table'
                   ? 'bg-teal-700 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -334,7 +532,7 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
       </div>
 
       {/* Main Visual Presentation */}
-      {chartMode === 'area' && (
+      {effectiveChartMode === 'area' && (
         <div ref={chartContainerRef} className="space-y-3 p-4 bg-white rounded-xl border border-slate-200/80 shadow-2xs">
           {/* Header Sudut Kanan Atas Grafik */}
           <div className="flex items-center justify-between pb-1 border-b border-slate-100 flex-wrap gap-2">
@@ -403,7 +601,82 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
         </div>
       )}
 
-      {chartMode === 'bar' && (
+      {effectiveChartMode === 'perOps' && isAllOPS && perOpsData.length > 0 && (
+        <div ref={chartContainerRef} className="space-y-3 p-4 bg-white rounded-xl border border-slate-200/80 shadow-2xs">
+          <div className="flex items-center justify-between pb-1 border-b border-slate-100 flex-wrap gap-2">
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                Perbandingan Tren Pelanggan Aktif per OPS (KK)
+              </h4>
+              <p className="text-[11px] text-slate-500">
+                {activeOPS.nama} — Tahun {selectedYear}
+              </p>
+            </div>
+            <BtnCopyGrafik
+              chartRef={chartContainerRef}
+              fileName={`Grafik_Tren_Pelanggan_Per_OPS_${selectedYear}`}
+              chartTitle="Grafik Tren Pelanggan per OPS"
+              variant="slate"
+            />
+          </div>
+
+          <div className="h-72 w-full pt-1">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart
+                data={monthlyData}
+                margin={{ top: 10, right: 20, left: 0, bottom: 20 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <XAxis
+                  dataKey="bulan"
+                  tickLine={false}
+                  axisLine={{ stroke: '#cbd5e1' }}
+                  tick={{ fill: '#475569', fontSize: 11, fontWeight: 600 }}
+                />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={val => `${val} KK`}
+                  tick={{ fill: '#64748b', fontSize: 10 }}
+                />
+                <Tooltip
+                  formatter={(value: any, name: any) => [`${formatNumberID(Number(value) || 0, 0)} KK`, name]}
+                  contentStyle={{
+                    backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                    border: '1px solid #334155',
+                    borderRadius: '10px',
+                    color: '#fff',
+                    fontSize: '12px',
+                  }}
+                  labelStyle={{ color: '#5eead4', fontWeight: 700, marginBottom: '4px' }}
+                />
+                <Legend
+                  wrapperStyle={{ paddingTop: '8px', fontSize: '11px', fontWeight: 600 }}
+                  iconType="circle"
+                  iconSize={8}
+                />
+                {perOpsData.map(series => (
+                  <Line
+                    key={series.opsId}
+                    type="monotone"
+                    dataKey={series.opsId}
+                    name={series.opsName}
+                    stroke={series.color}
+                    strokeWidth={2.5}
+                    dot={{ r: 3 }}
+                    activeDot={{ r: 5 }}
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <p className="text-2xs text-slate-400 text-center italic">
+            * Menampilkan perbandingan jumlah pelanggan aktif kumulatif per bulan untuk masing-masing OPS sepanjang tahun {selectedYear}.
+          </p>
+        </div>
+      )}
+
+      {effectiveChartMode === 'bar' && (
         <div ref={chartContainerRef} className="space-y-3 p-4 bg-white rounded-xl border border-slate-200/80 shadow-2xs">
           {/* Header Sudut Kanan Atas Grafik */}
           <div className="flex items-center justify-between pb-1 border-b border-slate-100 flex-wrap gap-2">
@@ -471,42 +744,117 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
         </div>
       )}
 
-      {chartMode === 'table' && (
-        <div className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full text-xs text-left border-collapse">
-            <thead className="bg-teal-900 text-white font-bold uppercase text-2xs">
-              <tr>
-                <th className="px-4 py-2.5 border-r border-teal-800">Bulan</th>
-                <th className="px-4 py-2.5 text-center bg-emerald-800 text-emerald-100 border-r border-emerald-700">Warga Baru (+)</th>
-                <th className="px-4 py-2.5 text-center bg-rose-900 text-rose-100 border-r border-rose-800">Warga Berhenti (-)</th>
-                <th className="px-4 py-2.5 text-center border-r border-teal-800">Pertumbuhan Bersih</th>
-                <th className="px-4 py-2.5 text-center bg-teal-950 font-bold">Total Warga Aktif</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 font-mono">
-              {monthlyData.map(m => (
-                <tr key={m.monthNum} className="hover:bg-slate-50 transition-colors">
-                  <td className="px-4 py-2 font-sans font-semibold text-slate-900 border-r border-slate-200">
-                    {m.bulanLengkap}
-                  </td>
-                  <td className="px-4 py-2 text-center text-emerald-700 font-bold border-r border-slate-200">
-                    {m.pelangganBaru > 0 ? `+${m.pelangganBaru}` : 0}
-                  </td>
-                  <td className="px-4 py-2 text-center text-rose-700 font-bold border-r border-slate-200">
-                    {m.pelangganBerhenti > 0 ? `-${m.pelangganBerhenti}` : 0}
-                  </td>
-                  <td className="px-4 py-2 text-center font-bold border-r border-slate-200">
-                    <span className={m.netGrowth > 0 ? 'text-emerald-700' : m.netGrowth < 0 ? 'text-rose-700' : 'text-slate-500'}>
-                      {m.netGrowth > 0 ? `+${m.netGrowth}` : m.netGrowth}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2 text-center font-black text-teal-900 bg-teal-50/50">
-                    {m.pelangganAktifKumulatif} KK
-                  </td>
+      {effectiveChartMode === 'table' && (
+        <div className="space-y-4">
+          {isAllOPS && perOpsData.length > 0 && (
+            <div className="overflow-x-auto rounded-lg border border-slate-200">
+              <div className="px-4 py-2 bg-teal-800 text-white text-[11px] font-bold uppercase tracking-wider">
+                Rekap Tren Pelanggan Aktif per OPS ({selectedYear})
+              </div>
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="bg-teal-700 text-white font-bold uppercase text-2xs">
+                  <tr>
+                    <th className="px-2.5 py-2.5 text-center border-r border-teal-600 sticky left-0 z-20 bg-teal-700">No</th>
+                    <th className="px-3.5 py-2.5 border-r border-teal-600 min-w-[160px] sticky left-[42px] z-20 bg-teal-700 whitespace-nowrap">Nama OPS</th>
+                    {MONTH_SHORT_ID.map(m => (
+                      <th key={m} className="px-2.5 py-2.5 text-center border-r border-teal-600 whitespace-nowrap">{m}</th>
+                    ))}
+                    <th className="px-3 py-2.5 text-center bg-emerald-800 border-r border-emerald-700 whitespace-nowrap">Aktif</th>
+                    <th className="px-3 py-2.5 text-center bg-rose-900 border-r border-rose-800 whitespace-nowrap">Berhenti</th>
+                    <th className="px-3 py-2.5 text-center bg-teal-900 whitespace-nowrap">Retensi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 font-mono">
+                  {perOpsData.map((r, idx) => (
+                    <tr key={r.opsId} className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}>
+                      <td className={`px-2.5 py-2 text-center text-slate-500 border-r border-slate-200 sticky left-0 z-10 ${idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}`}>
+                        {idx + 1}
+                      </td>
+                      <td className={`px-3.5 py-2 font-sans font-bold text-slate-900 border-r border-slate-200 sticky left-[42px] z-10 whitespace-nowrap ${idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}`}>
+                        {r.opsName}
+                      </td>
+                      {r.monthlyAktif.map((val, mIdx) => (
+                        <td key={mIdx} className="px-2.5 py-2 text-center text-slate-700 border-r border-slate-200 tabular-nums whitespace-nowrap">
+                          {formatNumberID(val, 0)}
+                        </td>
+                      ))}
+                      <td className="px-3 py-2 text-center font-bold text-emerald-700 border-r border-slate-200 tabular-nums whitespace-nowrap">
+                        {formatNumberID(r.aktif, 0)}
+                      </td>
+                      <td className="px-3 py-2 text-center font-semibold text-rose-700 border-r border-slate-200 tabular-nums whitespace-nowrap">
+                        {r.berhenti > 0 ? formatNumberID(r.berhenti, 0) : '-'}
+                      </td>
+                      <td className="px-3 py-2 text-center font-bold text-teal-900 bg-teal-50/40 whitespace-nowrap">
+                        {r.retensi}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="bg-teal-50 border-t-2 border-teal-700 font-mono font-bold text-slate-900">
+                  <tr>
+                    <td className="border-r border-teal-200 sticky left-0 z-20 bg-teal-50"></td>
+                    <td className="px-3.5 py-2.5 font-sans font-black uppercase text-[11px] text-teal-950 border-r border-teal-200 sticky left-[42px] z-20 bg-teal-50 whitespace-nowrap">
+                      Total Gabungan
+                    </td>
+                    {Array.from({ length: 12 }, (_, mIdx) => {
+                      const sum = perOpsData.reduce((s, r) => s + r.monthlyAktif[mIdx], 0);
+                      return (
+                        <td key={mIdx} className="px-2.5 py-2.5 text-center text-teal-950 border-r border-teal-200 tabular-nums whitespace-nowrap">
+                          {formatNumberID(sum, 0)}
+                        </td>
+                      );
+                    })}
+                    <td className="px-3 py-2.5 text-center text-emerald-900 bg-emerald-100/70 border-r border-teal-200 tabular-nums whitespace-nowrap">
+                      {formatNumberID(totalAktif, 0)}
+                    </td>
+                    <td className="px-3 py-2.5 text-center text-rose-900 bg-rose-100/70 border-r border-teal-200 tabular-nums whitespace-nowrap">
+                      {formatNumberID(totalBerhenti, 0)}
+                    </td>
+                    <td className="px-3 py-2.5 text-center text-teal-950 bg-teal-100 whitespace-nowrap">
+                      {tingkatRetensi}%
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full text-xs text-left border-collapse">
+              <thead className="bg-teal-900 text-white font-bold uppercase text-2xs">
+                <tr>
+                  <th className="px-4 py-2.5 border-r border-teal-800">Bulan</th>
+                  <th className="px-4 py-2.5 text-center bg-emerald-800 text-emerald-100 border-r border-emerald-700">Warga Baru (+)</th>
+                  <th className="px-4 py-2.5 text-center bg-rose-900 text-rose-100 border-r border-rose-800">Warga Berhenti (-)</th>
+                  <th className="px-4 py-2.5 text-center border-r border-teal-800">Pertumbuhan Bersih</th>
+                  <th className="px-4 py-2.5 text-center bg-teal-950 font-bold">Total Warga Aktif</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-200 font-mono">
+                {monthlyData.map(m => (
+                  <tr key={m.monthNum} className="hover:bg-slate-50 transition-colors">
+                    <td className="px-4 py-2 font-sans font-semibold text-slate-900 border-r border-slate-200">
+                      {m.bulanLengkap}
+                    </td>
+                    <td className="px-4 py-2 text-center text-emerald-700 font-bold border-r border-slate-200">
+                      {Number(m.pelangganBaru) > 0 ? `+${m.pelangganBaru}` : 0}
+                    </td>
+                    <td className="px-4 py-2 text-center text-rose-700 font-bold border-r border-slate-200">
+                      {Number(m.pelangganBerhenti) > 0 ? `-${m.pelangganBerhenti}` : 0}
+                    </td>
+                    <td className="px-4 py-2 text-center font-bold border-r border-slate-200">
+                      <span className={Number(m.netGrowth) > 0 ? 'text-emerald-700' : Number(m.netGrowth) < 0 ? 'text-rose-700' : 'text-slate-500'}>
+                        {Number(m.netGrowth) > 0 ? `+${m.netGrowth}` : m.netGrowth}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2 text-center font-black text-teal-900 bg-teal-50/50">
+                      {m.pelangganAktifKumulatif} KK
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

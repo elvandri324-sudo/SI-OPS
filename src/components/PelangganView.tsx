@@ -369,7 +369,45 @@ export const PelangganView: React.FC<Props> = ({
 
   // Export CSV for customer list
   const handleExportCSV = () => {
-    if (activeSubTab === 'daftar') {
+    if (activeSubTab === 'daftar' && isAllOPS) {
+      const recap = buildCombinedOpsPelangganRecap(filteredPelanggan);
+      const headers = [
+        'No',
+        'Nama OPS',
+        'Pelanggan Aktif (KK)',
+        'Berhenti (KK)',
+        'Total Pelanggan (KK)',
+        'Rumah Tangga',
+        'Non Rumah Tangga',
+        'Penghuni Aktif (Jiwa)',
+        'Potensi Iuran Aktif/Bln (Rp)',
+      ];
+      const rows = [
+        ...recap.rows.map((r, idx) => [
+          idx + 1,
+          r.opsName,
+          r.aktif,
+          r.berhenti,
+          r.total,
+          r.rumahTangga,
+          r.nonRumahTangga,
+          r.totalJiwaAktif,
+          r.potensiIuranAktif,
+        ]),
+        [
+          '',
+          'TOTAL GABUNGAN',
+          recap.totals.aktif,
+          recap.totals.berhenti,
+          recap.totals.total,
+          recap.totals.rumahTangga,
+          recap.totals.nonRumahTangga,
+          recap.totals.totalJiwaAktif,
+          recap.totals.potensiIuranAktif,
+        ],
+      ];
+      downloadCSV(`Rekap_Pelanggan_Gabungan_${selectedYear}.csv`, headers, rows);
+    } else if (activeSubTab === 'daftar') {
       const headers = [
         'No',
         'Nama Pelanggan',
@@ -524,6 +562,98 @@ export const PelangganView: React.FC<Props> = ({
     });
   };
 
+  const buildCombinedOpsPelangganRecap = (sourceList: Pelanggan[]) => {
+    const orderedOpsIds: string[] = [];
+    const seen = new Set<string>();
+    opsList.forEach(o => {
+      if (o && o.id && o.id !== 'all' && !seen.has(o.id)) {
+        seen.add(o.id);
+        orderedOpsIds.push(o.id);
+      }
+    });
+    sourceList.forEach(p => {
+      if (p.opsId && p.opsId !== 'all' && !seen.has(p.opsId)) {
+        seen.add(p.opsId);
+        orderedOpsIds.push(p.opsId);
+      }
+    });
+
+    const pelByOps = new Map<string, Pelanggan[]>();
+    sourceList.forEach(p => {
+      const key = p.opsId || 'unknown';
+      if (!pelByOps.has(key)) pelByOps.set(key, []);
+      pelByOps.get(key)!.push(p);
+    });
+    if (pelByOps.has('unknown') && !seen.has('unknown')) {
+      orderedOpsIds.push('unknown');
+    }
+
+    const rows = orderedOpsIds.map(opsId => {
+      const pels = pelByOps.get(opsId) || [];
+      let aktif = 0;
+      let berhenti = 0;
+      let rumahTangga = 0;
+      let nonRumahTangga = 0;
+      let totalJiwaAktif = 0;
+      let potensiIuranAktif = 0;
+
+      pels.forEach(p => {
+        const isAktif = p.status === 'Aktif';
+        const isNonRT = p.kategori === 'Non Rumah Tangga';
+        if (isAktif) {
+          aktif++;
+          potensiIuranAktif += Number(p.tarifPerBulan) || 0;
+        } else {
+          berhenti++;
+        }
+        if (isNonRT) {
+          nonRumahTangga++;
+        } else {
+          rumahTangga++;
+          if (isAktif) {
+            const rawJiwa = Number(p.jumlahPenghuniRumah || p.jumlahAnggotaKeluarga);
+            totalJiwaAktif += rawJiwa > 0 ? rawJiwa : 4;
+          }
+        }
+      });
+
+      return {
+        opsId,
+        opsName: opsId === 'unknown' ? 'OPS Lainnya' : getOpsLabel(opsId),
+        aktif,
+        berhenti,
+        total: pels.length,
+        rumahTangga,
+        nonRumahTangga,
+        totalJiwaAktif,
+        potensiIuranAktif,
+      };
+    });
+
+    const totals = rows.reduce(
+      (acc, r) => ({
+        aktif: acc.aktif + r.aktif,
+        berhenti: acc.berhenti + r.berhenti,
+        total: acc.total + r.total,
+        rumahTangga: acc.rumahTangga + r.rumahTangga,
+        nonRumahTangga: acc.nonRumahTangga + r.nonRumahTangga,
+        totalJiwaAktif: acc.totalJiwaAktif + r.totalJiwaAktif,
+        potensiIuranAktif: acc.potensiIuranAktif + r.potensiIuranAktif,
+      }),
+      {
+        aktif: 0,
+        berhenti: 0,
+        total: 0,
+        rumahTangga: 0,
+        nonRumahTangga: 0,
+        totalJiwaAktif: 0,
+        potensiIuranAktif: 0,
+      }
+    );
+
+    return { rows, totals };
+  };
+
   // Buka modal pilihan periode bulan sebelum Export PDF
   const handleExportPDF = () => {
     setIsExportPDFModalOpen(true);
@@ -531,7 +661,116 @@ export const PelangganView: React.FC<Props> = ({
 
   // Export PDF for customer list or matrix sesuai periode mulai bulan - sampai bulan
   const executeExportPDF = (period: ExportPDFPeriod) => {
-    if (activeSubTab === 'daftar') {
+    if (activeSubTab === 'daftar' && isAllOPS) {
+      const exportPelanggan = getPelangganForExportPeriod(period);
+      const recap = buildCombinedOpsPelangganRecap(exportPelanggan);
+      const headers = [
+        'No',
+        'Nama OPS',
+        'Aktif',
+        'Berhenti',
+        'Total',
+        'Rumah Tangga',
+        'Non RT',
+        'Penghuni (Jiwa)',
+        'Potensi Iuran / Bln',
+      ];
+      const rows: (string | number)[][] = recap.rows.map((r, idx) => [
+        idx + 1,
+        r.opsName,
+        formatNumberID(r.aktif, 0),
+        formatNumberID(r.berhenti, 0),
+        formatNumberID(r.total, 0),
+        formatNumberID(r.rumahTangga, 0),
+        formatNumberID(r.nonRumahTangga, 0),
+        formatNumberID(r.totalJiwaAktif, 0),
+        formatRupiah(r.potensiIuranAktif, false),
+      ]);
+      const footRows: (string | number)[][] = [
+        [
+          '',
+          'TOTAL GABUNGAN',
+          formatNumberID(recap.totals.aktif, 0),
+          formatNumberID(recap.totals.berhenti, 0),
+          formatNumberID(recap.totals.total, 0),
+          formatNumberID(recap.totals.rumahTangga, 0),
+          formatNumberID(recap.totals.nonRumahTangga, 0),
+          formatNumberID(recap.totals.totalJiwaAktif, 0),
+          formatRupiah(recap.totals.potensiIuranAktif, false),
+        ],
+      ];
+
+      const { fontSize: tblFontSize, horizPadding: tblHorizPad } =
+        getPDFTableLayoutMetrics(headers.length);
+      const safetyPad = 1.2;
+
+      const measureColMinW = (cIdx: number): number => {
+        let maxW = measurePDFTextWidth(String(headers[cIdx] ?? ''), tblFontSize, 'bold');
+        rows.forEach(row => {
+          const val = String(row[cIdx] ?? '');
+          if (!val || val === '-') return;
+          const w = measurePDFTextWidth(val, tblFontSize, 'normal');
+          if (w > maxW) maxW = w;
+        });
+        footRows.forEach(row => {
+          const val = String(row[cIdx] ?? '');
+          if (!val || val === '-') return;
+          const w = measurePDFTextWidth(val, tblFontSize, 'bold');
+          if (w > maxW) maxW = w;
+        });
+        return Math.ceil((maxW + tblHorizPad + safetyPad) * 10) / 10;
+      };
+
+      const colWidths = headers.map((_, idx) => measureColMinW(idx));
+      const requiredTotalW = colWidths.reduce((s, w) => s + w, 0);
+      const exportOrientation: 'portrait' | 'landscape' =
+        requiredTotalW <= 186 ? 'portrait' : 'landscape';
+      const usableW = exportOrientation === 'portrait' ? 186 : 273;
+      const spareW = Math.max(0, usableW - requiredTotalW);
+
+      const columnStyles: Record<
+        number,
+        { cellWidth?: number; halign?: 'left' | 'center' | 'right' }
+      > = {};
+      headers.forEach((_, idx) => {
+        const extra = idx === 1 ? spareW : 0;
+        columnStyles[idx] = {
+          cellWidth: Math.round((colWidths[idx] + extra) * 10) / 10,
+          halign:
+            idx === 0
+              ? 'center'
+              : idx === 1
+              ? 'left'
+              : idx === 8
+              ? 'right'
+              : 'center',
+        };
+      });
+
+      downloadPDF({
+        filename: `Rekap_Pelanggan_Gabungan_${period.fileSuffix}.pdf`,
+        title: `REKAPITULASI DATA PELANGGAN GABUNGAN PER OPS (${period.periodLabel.toUpperCase()})`,
+        subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${period.periodLabel} | Filter Status: ${
+          filterStatus === 'all' ? 'Semua' : filterStatus
+        }`,
+        opsName: activeOPS.nama,
+        orientation: exportOrientation,
+        includeSignatures: period.includeSignatures,
+        summaryItems: [
+          { label: 'Jumlah OPS', value: `${recap.rows.length} OPS` },
+          { label: 'Total Pelanggan', value: `${formatNumberID(recap.totals.total, 0)} KK` },
+          { label: 'Pelanggan Aktif', value: `${formatNumberID(recap.totals.aktif, 0)} KK` },
+          { label: 'Potensi Iuran Aktif / Bln', value: formatRupiah(recap.totals.potensiIuranAktif, false) },
+        ],
+        headers,
+        rows,
+        footRows,
+        footerNotes: [
+          'Keterangan: Kolom Penghuni (Jiwa) dan Potensi Iuran / Bln dihitung khusus dari pelanggan Rumah Tangga / pelanggan berstatus Aktif.',
+        ],
+        columnStyles,
+      });
+    } else if (activeSubTab === 'daftar') {
       const exportPelanggan = getPelangganForExportPeriod(period);
       const headers = [
         'No',
@@ -1224,7 +1463,7 @@ export const PelangganView: React.FC<Props> = ({
                 }`}
               >
                 <Users className="w-3.5 h-3.5" />
-                <span>Daftar Pelanggan</span>
+                <span>{isAllOPS ? 'Rekap Pelanggan Gabungan' : 'Daftar Pelanggan'}</span>
               </button>
               <button
                 onClick={() => setActiveSubTab('penghuni')}
@@ -1514,8 +1753,149 @@ export const PelangganView: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* SUBTAB 1: DAFTAR DATA PELANGGAN (MATCHING IMAGE 1) */}
-      {activeSubTab === 'daftar' && (
+      {/* SUBTAB 1: DAFTAR DATA PELANGGAN (OR REKAP GABUNGAN PER OPS) */}
+      {activeSubTab === 'daftar' && isAllOPS && (() => {
+        const recap = buildCombinedOpsPelangganRecap(filteredPelanggan);
+        return (
+          <div className="space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="px-5 py-3 bg-teal-800 text-white flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-teal-300" />
+                <div>
+                  <h3 className="font-bold text-xs uppercase tracking-wider">
+                    Rekapitulasi Data Pelanggan Gabungan per OPS
+                  </h3>
+                  <p className="text-[11px] text-teal-200">
+                    Ringkasan jumlah pelanggan aktif, berhenti, kategori, penghuni aktif, dan potensi iuran bulanan tiap OPS
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs text-teal-200 font-mono">
+                Total: {recap.rows.length} OPS ({formatNumberID(recap.totals.total, 0)} Pelanggan)
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="bg-teal-700 text-white uppercase text-[11px] font-bold tracking-wider">
+                  <tr>
+                    <th className="px-3 py-3 text-center w-14 min-w-[56px] border-r border-teal-600 sticky left-0 z-30 bg-teal-700 whitespace-nowrap">
+                      No
+                    </th>
+                    <th className="px-4 py-3 border-r border-teal-600 min-w-[200px] sticky left-[56px] z-30 bg-teal-700 shadow-[3px_0_6px_-2px_rgba(0,0,0,0.2)] whitespace-nowrap">
+                      Nama OPS
+                    </th>
+                    <th className="px-3.5 py-3 text-center border-r border-teal-600 whitespace-nowrap">
+                      Aktif (KK)
+                    </th>
+                    <th className="px-3.5 py-3 text-center border-r border-teal-600 whitespace-nowrap">
+                      Berhenti (KK)
+                    </th>
+                    <th className="px-3.5 py-3 text-center border-r border-teal-600 whitespace-nowrap">
+                      Total (KK)
+                    </th>
+                    <th className="px-3.5 py-3 text-center border-r border-teal-600 whitespace-nowrap">
+                      Rumah Tangga
+                    </th>
+                    <th className="px-3.5 py-3 text-center border-r border-teal-600 whitespace-nowrap">
+                      Non RT
+                    </th>
+                    <th className="px-3.5 py-3 text-center border-r border-teal-600 whitespace-nowrap">
+                      Penghuni Aktif (Jiwa)
+                    </th>
+                    <th className="px-4 py-3 text-right bg-teal-800 whitespace-nowrap">
+                      Potensi Iuran / Bln
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {recap.rows.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className="px-6 py-10 text-center text-slate-400 text-xs">
+                        Belum ada data OPS terdaftar.
+                      </td>
+                    </tr>
+                  ) : (
+                    recap.rows.map((row, idx) => (
+                      <tr
+                        key={row.opsId}
+                        className={idx % 2 === 1 ? 'bg-slate-50/70 hover:bg-teal-50/50 transition-colors' : 'bg-white hover:bg-teal-50/50 transition-colors'}
+                      >
+                        <td className={`px-3 py-3 text-center font-mono text-slate-500 border-r border-slate-200 sticky left-0 z-10 w-14 min-w-[56px] ${idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}`}>
+                          {idx + 1}
+                        </td>
+                        <td className={`px-4 py-3 font-bold text-slate-900 border-r border-slate-200 sticky left-[56px] z-10 shadow-[3px_0_6px_-2px_rgba(0,0,0,0.08)] whitespace-nowrap ${idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}`}>
+                          {row.opsName}
+                        </td>
+                        <td className="px-3.5 py-3 text-center font-mono font-bold text-emerald-700 border-r border-slate-200 tabular-nums whitespace-nowrap">
+                          {formatNumberID(row.aktif, 0)}
+                        </td>
+                        <td className="px-3.5 py-3 text-center font-mono font-semibold text-rose-700 border-r border-slate-200 tabular-nums whitespace-nowrap">
+                          {row.berhenti > 0 ? formatNumberID(row.berhenti, 0) : '-'}
+                        </td>
+                        <td className="px-3.5 py-3 text-center font-mono font-bold text-slate-900 border-r border-slate-200 tabular-nums whitespace-nowrap">
+                          {formatNumberID(row.total, 0)}
+                        </td>
+                        <td className="px-3.5 py-3 text-center font-mono text-slate-700 border-r border-slate-200 tabular-nums whitespace-nowrap">
+                          {formatNumberID(row.rumahTangga, 0)}
+                        </td>
+                        <td className="px-3.5 py-3 text-center font-mono text-slate-700 border-r border-slate-200 tabular-nums whitespace-nowrap">
+                          {row.nonRumahTangga > 0 ? formatNumberID(row.nonRumahTangga, 0) : '-'}
+                        </td>
+                        <td className="px-3.5 py-3 text-center font-mono font-semibold text-teal-800 border-r border-slate-200 tabular-nums whitespace-nowrap">
+                          {formatNumberID(row.totalJiwaAktif, 0)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-black text-emerald-800 bg-emerald-50/50 tabular-nums whitespace-nowrap">
+                          {formatRupiah(row.potensiIuranAktif, true)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+                <tfoot className="border-t-2 border-teal-700 bg-teal-50 font-bold text-slate-900">
+                  <tr>
+                    <td className="sticky left-0 z-20 w-14 min-w-[56px] border-r border-teal-200 bg-teal-50"></td>
+                    <td className="px-4 py-3 uppercase text-[11px] text-teal-950 font-black border-r border-teal-200 sticky left-[56px] z-20 bg-teal-50 shadow-[3px_0_6px_-2px_rgba(0,0,0,0.12)] whitespace-nowrap">
+                      Total Gabungan
+                    </td>
+                    <td className="px-3.5 py-3 text-center font-mono text-xs font-extrabold text-emerald-900 border-r border-teal-200 bg-emerald-50/70 tabular-nums whitespace-nowrap">
+                      {formatNumberID(recap.totals.aktif, 0)}
+                    </td>
+                    <td className="px-3.5 py-3 text-center font-mono text-xs font-extrabold text-rose-800 border-r border-teal-200 bg-rose-50/70 tabular-nums whitespace-nowrap">
+                      {formatNumberID(recap.totals.berhenti, 0)}
+                    </td>
+                    <td className="px-3.5 py-3 text-center font-mono text-xs font-black text-slate-950 border-r border-teal-200 bg-teal-100/70 tabular-nums whitespace-nowrap">
+                      {formatNumberID(recap.totals.total, 0)}
+                    </td>
+                    <td className="px-3.5 py-3 text-center font-mono text-xs font-extrabold text-slate-800 border-r border-teal-200 bg-teal-50 tabular-nums whitespace-nowrap">
+                      {formatNumberID(recap.totals.rumahTangga, 0)}
+                    </td>
+                    <td className="px-3.5 py-3 text-center font-mono text-xs font-extrabold text-slate-800 border-r border-teal-200 bg-teal-50 tabular-nums whitespace-nowrap">
+                      {formatNumberID(recap.totals.nonRumahTangga, 0)}
+                    </td>
+                    <td className="px-3.5 py-3 text-center font-mono text-xs font-extrabold text-teal-900 border-r border-teal-200 bg-teal-100/50 tabular-nums whitespace-nowrap">
+                      {formatNumberID(recap.totals.totalJiwaAktif, 0)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-xs font-black text-emerald-950 bg-emerald-100 tabular-nums whitespace-nowrap">
+                      {formatRupiah(recap.totals.potensiIuranAktif, true)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+          <GrafikTrenPelanggan
+            activeOPS={activeOPS}
+            opsList={opsList}
+            pelangganList={filteredPelanggan}
+            selectedYear={matriksYear}
+          />
+          </div>
+        );
+      })()}
+
+      {activeSubTab === 'daftar' && !isAllOPS && (
         <div className="space-y-3">
           {/* Floating Multi-select Action Bar */}
           {selectedIds.length > 0 && (
@@ -2966,6 +3346,7 @@ export const PelangganView: React.FC<Props> = ({
       {activeSubTab === 'tren' && (
         <GrafikTrenPelanggan
           activeOPS={activeOPS}
+          opsList={opsList}
           pelangganList={filteredPelanggan}
           selectedYear={matriksYear}
         />
@@ -3053,7 +3434,9 @@ export const PelangganView: React.FC<Props> = ({
         onConfirm={executeExportPDF}
         title={
           activeSubTab === 'daftar'
-            ? 'Export PDF Daftar Pelanggan'
+            ? isAllOPS
+              ? 'Export PDF Rekap Pelanggan Gabungan'
+              : 'Export PDF Daftar Pelanggan'
             : isAllOPS
             ? 'Export PDF Rekap Iuran Gabungan'
             : 'Export PDF Matriks Iuran Warga'
