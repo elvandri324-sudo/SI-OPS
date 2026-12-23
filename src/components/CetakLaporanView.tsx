@@ -491,6 +491,7 @@ export const CetakLaporanView: React.FC<Props> = ({
         subtitle: subtitleText,
         opsName: activeOPS.nama,
         orientation: 'portrait',
+        includeSignatures: period.includeSignatures,
         summaryItems: [
           { label: 'Pelanggan Aktif', value: `${activePelanggan.length} KK` },
           {
@@ -608,6 +609,7 @@ export const CetakLaporanView: React.FC<Props> = ({
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${period.periodLabel}`,
         opsName: activeOPS.nama,
         orientation: 'portrait',
+        includeSignatures: period.includeSignatures,
         headers,
         rows,
         inactiveRowHighlight: {

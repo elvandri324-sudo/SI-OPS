@@ -43,6 +43,7 @@ export interface ExportPDFOptions {
   kepalaNegeriName?: string;
   villageName?: string;
   signatures?: PDFSignatureItem[];
+  includeSignatures?: boolean;
 }
 
 export function extractVillageName(opsName?: string): string {
@@ -117,6 +118,7 @@ export function downloadPDF(options: ExportPDFOptions): void {
     kepalaNegeriName,
     villageName,
     signatures,
+    includeSignatures = true,
   } = options;
 
   // Resolve Signatory Names from options or saved OPS profile in localStorage
@@ -567,9 +569,10 @@ export function downloadPDF(options: ExportPDFOptions): void {
     const lastTableY = (doc as any).lastAutoTable?.finalY || currentY + 20;
     const noteMetrics = prepareFooterNoteLines(doc, pageWidth, marginX);
     const effectiveSigTopGap = noteMetrics.lines.length > 0 ? 7 : sigTopGap;
-    const sigFitsOnLastPage =
-      lastTableY + noteMetrics.totalHeight + effectiveSigTopGap + sigBlockHeight <=
-      pageHeight - bottomFooterSafeMargin;
+    const sigFitsOnLastPage = !includeSignatures
+      ? true
+      : lastTableY + noteMetrics.totalHeight + effectiveSigTopGap + sigBlockHeight <=
+        pageHeight - bottomFooterSafeMargin;
 
     let lastTableRowsOnFinalPage = 0;
     bodyRowPageMap.forEach(pageNum => {
@@ -654,50 +657,52 @@ export function downloadPDF(options: ExportPDFOptions): void {
     afterNotesY = noteY + noteMetrics.boxHeight;
   }
 
-  // Signature Block
-  let sigY = afterNotesY + (noteMetrics.lines.length > 0 ? 7 : sigTopGap);
+  // Signature Block (opsional)
+  if (includeSignatures) {
+    let sigY = afterNotesY + (noteMetrics.lines.length > 0 ? 7 : sigTopGap);
 
-  if (sigY + sigBlockHeight > pageHeight - bottomFooterSafeMargin) {
-    doc.addPage();
-    sigY = 20;
-  }
+    if (sigY + sigBlockHeight > pageHeight - bottomFooterSafeMargin) {
+      doc.addPage();
+      sigY = 20;
+    }
 
-  const usableWidth = pageWidth - marginX * 2;
-  const colW = usableWidth / activeSignatures.length;
+    const usableWidth = pageWidth - marginX * 2;
+    const colW = usableWidth / activeSignatures.length;
 
-  // Place & blank date line above rightmost signature column (e.g., "Mahu, .................. 20...")
-  const resolvedVillage = extractVillageName(villageName || opsName);
-  const placeDateText = `${resolvedVillage}, .................. 20...`;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(71, 85, 105);
-  const rightColCenterX = marginX + colW * (activeSignatures.length - 0.5);
-  const placeDateWidth = doc.getTextWidth(placeDateText);
-  const clampedPlaceDateX = Math.min(rightColCenterX, pageWidth - marginX - placeDateWidth / 2);
-  doc.text(placeDateText, clampedPlaceDateX, sigY, { align: 'center' });
-
-  const rowTopLabelY = sigY + 6;
-  const rowRoleTitleY = sigY + 10.5;
-  const rowNameY = sigY + 29;
-
-  activeSignatures.forEach((sig, idx) => {
-    const colX = marginX + colW * (idx + 0.5);
-
+    // Place & blank date line above rightmost signature column (e.g., "Mahu, .................. 20...")
+    const resolvedVillage = extractVillageName(villageName || opsName);
+    const placeDateText = `${resolvedVillage}, .................. 20...`;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(71, 85, 105);
-    doc.text(sig.topLabel, colX, rowTopLabelY, { align: 'center' });
+    const rightColCenterX = marginX + colW * (activeSignatures.length - 0.5);
+    const placeDateWidth = doc.getTextWidth(placeDateText);
+    const clampedPlaceDateX = Math.min(rightColCenterX, pageWidth - marginX - placeDateWidth / 2);
+    doc.text(placeDateText, clampedPlaceDateX, sigY, { align: 'center' });
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(15, 23, 42);
-    doc.text(sig.roleTitle, colX, rowRoleTitleY, { align: 'center' });
+    const rowTopLabelY = sigY + 6;
+    const rowRoleTitleY = sigY + 10.5;
+    const rowNameY = sigY + 29;
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
-    doc.setTextColor(15, 23, 42);
-    doc.text(formatSignName(sig.name), colX, rowNameY, { align: 'center' });
-  });
+    activeSignatures.forEach((sig, idx) => {
+      const colX = marginX + colW * (idx + 0.5);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(sig.topLabel, colX, rowTopLabelY, { align: 'center' });
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(15, 23, 42);
+      doc.text(sig.roleTitle, colX, rowRoleTitleY, { align: 'center' });
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(formatSignName(sig.name), colX, rowNameY, { align: 'center' });
+    });
+  }
 
   // Page numbering footer on all pages
   const totalPages = doc.getNumberOfPages();

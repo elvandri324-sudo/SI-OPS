@@ -765,6 +765,7 @@ export const PengangkutanView: React.FC<Props> = ({
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${periodLabel}`,
         opsName: activeOPS.nama,
         orientation: 'landscape',
+        includeSignatures: period.includeSignatures,
         summaryItems: [
           { label: 'Total Frekuensi Angkut', value: `${exportList.length} Ritase` },
           { label: 'Total Karung Terangkut', value: `${formatNumberID(expKarungSemua, 0)} Karung` },
@@ -856,6 +857,7 @@ export const PengangkutanView: React.FC<Props> = ({
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${periodLabel}`,
         opsName: activeOPS.nama,
         orientation: 'landscape',
+        includeSignatures: period.includeSignatures,
         summaryItems: [
           { label: 'Total Frekuensi Angkut', value: `${exportList.length} Ritase` },
           { label: 'Total Sampah Organik', value: `${formatNumberID(expBeratOrganik, 1)} Kg` },

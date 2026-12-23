@@ -368,6 +368,7 @@ export const LogAktivitasView: React.FC<Props> = ({
       subtitle: `Unit OPS: ${activeOPS.nama} | Periode: ${period.periodLabel} • Menampilkan ${rows.length} catatan aktivitas`,
       opsName: activeOPS.id === 'all' ? 'SI-OPS KONSOLIDASI WILAYAH' : activeOPS.nama,
       orientation: 'landscape',
+      includeSignatures: period.includeSignatures,
       summaryItems: [
         { label: 'Total Log Periode', value: `${exportLogs.length} Catatan` },
         { label: 'Periode Laporan', value: period.periodLabel },

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, FileText, Calendar, Download } from 'lucide-react';
+import { X, FileText, Calendar, Download, PenLine } from 'lucide-react';
 import { MONTH_NAMES_ID, MONTH_SHORT_ID, parseYearMonthFromDate } from '../../utils/format';
 
 export interface ExportPDFPeriod {
@@ -8,12 +8,14 @@ export interface ExportPDFPeriod {
   endMonth: number;   // 1..12
   periodLabel: string; // e.g. "Januari – Maret 2026" or "Maret 2026"
   fileSuffix: string;  // e.g. "Jan-Mar_2026" or "Mar_2026"
+  includeSignatures: boolean;
 }
 
 export function buildExportPDFPeriod(
   year: number,
   rawStartMonth: number,
-  rawEndMonth: number
+  rawEndMonth: number,
+  includeSignatures: boolean = true
 ): ExportPDFPeriod {
   const startMonth = Math.max(1, Math.min(12, Math.round(rawStartMonth)));
   const endMonth = Math.max(startMonth, Math.min(12, Math.round(rawEndMonth)));
@@ -41,6 +43,7 @@ export function buildExportPDFPeriod(
     endMonth,
     periodLabel,
     fileSuffix,
+    includeSignatures,
   };
 }
 
@@ -80,6 +83,7 @@ interface Props {
   defaultStartMonth?: number;
   defaultEndMonth?: number;
   getPreviewCount?: (period: ExportPDFPeriod) => { count: number; unitLabel: string };
+  showSignatureOption?: boolean;
 }
 
 export const ModalExportPDFPeriode: React.FC<Props> = ({
@@ -93,10 +97,12 @@ export const ModalExportPDFPeriode: React.FC<Props> = ({
   defaultStartMonth = 1,
   defaultEndMonth = 12,
   getPreviewCount,
+  showSignatureOption = true,
 }) => {
   const [year, setYear] = useState<number>(defaultYear);
   const [startMonth, setStartMonth] = useState<number>(defaultStartMonth);
   const [endMonth, setEndMonth] = useState<number>(defaultEndMonth);
+  const [includeSignatures, setIncludeSignatures] = useState<boolean>(true);
 
   useEffect(() => {
     if (isOpen) {
@@ -105,6 +111,7 @@ export const ModalExportPDFPeriode: React.FC<Props> = ({
       const e = Math.max(s, Math.min(12, defaultEndMonth || 12));
       setStartMonth(s);
       setEndMonth(e);
+      setIncludeSignatures(true);
     }
   }, [isOpen, defaultYear, defaultStartMonth, defaultEndMonth]);
 
@@ -122,7 +129,7 @@ export const ModalExportPDFPeriode: React.FC<Props> = ({
     .filter(y => !Number.isNaN(y) && y > 2000)
     .sort((a, b) => b - a);
 
-  const currentPeriod = buildExportPDFPeriod(year, startMonth, endMonth);
+  const currentPeriod = buildExportPDFPeriod(year, startMonth, endMonth, includeSignatures);
   const preview = getPreviewCount ? getPreviewCount(currentPeriod) : null;
   const monthSpan = endMonth - startMonth + 1;
 
@@ -265,6 +272,40 @@ export const ModalExportPDFPeriode: React.FC<Props> = ({
               })}
             </div>
           </div>
+
+          {/* Opsi Tanda Tangan */}
+          {showSignatureOption && (
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                <PenLine className="w-3.5 h-3.5 text-slate-500" />
+                <span>Tanda Tangan di Bagian Bawah</span>
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIncludeSignatures(true)}
+                  className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                    includeSignatures
+                      ? 'bg-emerald-600 text-white border-emerald-700 shadow-2xs'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  Dengan Tanda Tangan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIncludeSignatures(false)}
+                  className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                    !includeSignatures
+                      ? 'bg-slate-800 text-white border-slate-900 shadow-2xs'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  Tanpa Tanda Tangan
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Preview Box */}
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3">

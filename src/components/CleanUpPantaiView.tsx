@@ -271,6 +271,7 @@ export const CleanUpPantaiView: React.FC<Props> = ({
       subtitle: `Data Mandiri Non-OPS | Periode: ${periodLabel}`,
       opsName: 'Program Konservasi Pesisir & Laut',
       orientation: 'landscape',
+      includeSignatures: period.includeSignatures,
       summaryItems: [
         { label: 'Total Aksi Kegiatan', value: `${expTotalKegiatan} Kegiatan` },
         { label: 'Total Relawan Terlibat', value: `${formatNumberID(expTotalRelawan, 0)} Orang` },

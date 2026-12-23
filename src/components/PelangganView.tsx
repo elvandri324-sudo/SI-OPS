@@ -558,6 +558,7 @@ export const PelangganView: React.FC<Props> = ({
         }`,
         opsName: activeOPS.nama,
         orientation: 'landscape',
+        includeSignatures: period.includeSignatures,
         summaryItems: [
           { label: 'Total Pelanggan (Periode)', value: `${exportPelanggan.length} KK` },
           {
@@ -986,6 +987,7 @@ export const PelangganView: React.FC<Props> = ({
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${period.periodLabel}`,
         opsName: activeOPS.nama,
         orientation: exportOrientation,
+        includeSignatures: period.includeSignatures,
         summaryItems: [
           { label: `Total Realisasi (${period.periodLabel})`, value: formatRupiah(grandTotalRealisasi, false) },
           { label: isFullYearRange ? 'Target Tagihan Setahun' : 'Target Tagihan Periode', value: formatRupiah(grandTotalTarget, false) },

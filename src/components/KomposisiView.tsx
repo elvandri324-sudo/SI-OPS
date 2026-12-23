@@ -502,6 +502,7 @@ export const KomposisiView: React.FC<Props> = ({
       subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${period.periodLabel}`,
       opsName: activeOPS.nama,
       orientation: 'landscape',
+      includeSignatures: period.includeSignatures,
       summaryItems: [
         { label: 'Total Sampah Terangkut', value: `${formatNumberID(periodSampah, 1)} Kg (${formatNumberID(periodSampah / 1000, 2)} Ton)` },
         { label: 'Total Organik', value: `${formatNumberID(periodOrganik, 1)} Kg` },

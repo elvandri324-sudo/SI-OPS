@@ -1336,6 +1336,7 @@ export const DaurUlangView: React.FC<Props> = ({
         defaultYear={selectedYear}
         defaultStartMonth={1}
         defaultEndMonth={12}
+        showSignatureOption={false}
         getPreviewCount={period => ({
           count: getExportDaurUlangForPeriod(period).length,
           unitLabel: 'transaksi',

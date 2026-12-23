@@ -434,6 +434,7 @@ export const KeuanganView: React.FC<Props> = ({
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${periodLabel}`,
         opsName: activeOPS.nama,
         orientation: 'landscape',
+        includeSignatures: period.includeSignatures,
         summaryItems: isPartialOrCarryOver
           ? [
               { label: `Saldo Awal (${prevMonthLabel})`, value: formatRupiah(saldoSebelumnya, false) },
@@ -537,6 +538,7 @@ export const KeuanganView: React.FC<Props> = ({
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${periodLabel}`,
         opsName: activeOPS.nama,
         orientation: 'landscape',
+        includeSignatures: period.includeSignatures,
         summaryItems: isPartialOrCarryOver
           ? [
               { label: `Saldo Awal (${prevMonthLabel})`, value: formatRupiah(saldoSebelumnya, false) },
@@ -601,6 +603,7 @@ export const KeuanganView: React.FC<Props> = ({
         subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${periodLabel}`,
         opsName: activeOPS.nama,
         orientation: 'portrait',
+        includeSignatures: period.includeSignatures,
         summaryItems: [
           { label: 'Total Pemasukan', value: formatRupiah(expTotalMasuk, false) },
           { label: 'Total Pengeluaran', value: formatRupiah(expTotalKeluar, false) },
