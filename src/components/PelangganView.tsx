@@ -399,6 +399,30 @@ export const PelangganView: React.FC<Props> = ({
         p.tarifPerBulan,
       ]);
       downloadCSV(`Data_Pelanggan_${activeOPS.kode}_${selectedYear}.csv`, headers, rows);
+    } else if (isAllOPS) {
+      // Export Rekap Iuran Gabungan: hanya Nama OPS + total uang terkumpul tiap bulan
+      const isSingleMonthCSV = matriksMonthFilter !== 'all';
+      const csvMonths = isSingleMonthCSV
+        ? [matriksMonthFilter]
+        : Array.from({ length: 12 }, (_, i) => i + 1);
+      const recap = buildCombinedOpsIuranRecap(matriksYear, csvMonths);
+      const headers = isSingleMonthCSV
+        ? ['No', 'Nama OPS', `${MONTH_NAMES_ID[csvMonths[0] - 1]} ${matriksYear}`]
+        : ['No', 'Nama OPS', ...csvMonths.map(m => MONTH_NAMES_ID[m - 1]), 'Total Terkumpul'];
+      const rows = [
+        ...recap.rows.map((r, idx) =>
+          isSingleMonthCSV
+            ? [idx + 1, r.opsName, r.total]
+            : [idx + 1, r.opsName, ...r.monthly, r.total]
+        ),
+        isSingleMonthCSV
+          ? ['', 'TOTAL GABUNGAN', recap.grandTotal]
+          : ['', 'TOTAL GABUNGAN', ...recap.monthlyTotals, recap.grandTotal],
+      ];
+      const csvSuffix = isSingleMonthCSV
+        ? `${MONTH_SHORT_ID[matriksMonthFilter - 1]}_${matriksYear}`
+        : `${matriksYear}`;
+      downloadCSV(`Rekap_Iuran_Gabungan_${csvSuffix}.csv`, headers, rows);
     } else {
       // Export Iuran Matrix (all 12 months or selected month)
       const isSingleMonthCSV = matriksMonthFilter !== 'all';
@@ -436,6 +460,57 @@ export const PelangganView: React.FC<Props> = ({
         : `${matriksYear}`;
       downloadCSV(`Matriks_Iuran_${activeOPS.kode}_${csvSuffix}.csv`, headers, rows);
     }
+  };
+
+  const buildCombinedOpsIuranRecap = (yearToUse: number, monthNumbers: number[]) => {
+    const orderedOpsIds: string[] = [];
+    const seen = new Set<string>();
+    opsList.forEach(o => {
+      if (o && o.id && o.id !== 'all' && !seen.has(o.id)) {
+        seen.add(o.id);
+        orderedOpsIds.push(o.id);
+      }
+    });
+    filteredPelanggan.forEach(p => {
+      if (p.opsId && p.opsId !== 'all' && !seen.has(p.opsId)) {
+        seen.add(p.opsId);
+        orderedOpsIds.push(p.opsId);
+      }
+    });
+
+    const pelByOps = new Map<string, Pelanggan[]>();
+    filteredPelanggan.forEach(p => {
+      const key = p.opsId || 'unknown';
+      if (!pelByOps.has(key)) pelByOps.set(key, []);
+      pelByOps.get(key)!.push(p);
+    });
+    if (pelByOps.has('unknown') && !seen.has('unknown')) {
+      orderedOpsIds.push('unknown');
+    }
+
+    const rows = orderedOpsIds.map(opsId => {
+      const pels = pelByOps.get(opsId) || [];
+      const monthly = monthNumbers.map(mNum =>
+        pels.reduce((sum, p) => {
+          const byr = paymentMap.get(`${p.id}_${yearToUse}_${mNum}`);
+          return sum + (byr?.jumlah || 0);
+        }, 0)
+      );
+      const total = monthly.reduce((s, v) => s + v, 0);
+      return {
+        opsId,
+        opsName: opsId === 'unknown' ? 'OPS Lainnya' : getOpsLabel(opsId),
+        monthly,
+        total,
+      };
+    });
+
+    const monthlyTotals = monthNumbers.map((_, idx) =>
+      rows.reduce((s, r) => s + r.monthly[idx], 0)
+    );
+    const grandTotal = monthlyTotals.reduce((s, v) => s + v, 0);
+
+    return { rows, monthlyTotals, grandTotal };
   };
 
   const getPelangganForExportPeriod = (period: ExportPDFPeriod) => {
@@ -582,6 +657,106 @@ export const PelangganView: React.FC<Props> = ({
           nameColIndex: 1,
           statusColIndex: daftarStatusIdx,
         },
+      });
+    } else if (isAllOPS) {
+      // Export Rekap Iuran Gabungan: hanya Nama OPS + total uang terkumpul tiap bulan
+      const yearToUse = period.year;
+      const monthNumbers = Array.from(
+        { length: period.endMonth - period.startMonth + 1 },
+        (_, i) => period.startMonth + i
+      );
+      const isSingleMonth = monthNumbers.length === 1;
+      const recap = buildCombinedOpsIuranRecap(yearToUse, monthNumbers);
+
+      const headers = isSingleMonth
+        ? ['No', 'Nama OPS', `${MONTH_NAMES_ID[monthNumbers[0] - 1]} ${yearToUse}`]
+        : ['No', 'Nama OPS', ...monthNumbers.map(m => MONTH_SHORT_ID[m - 1]), 'Total Terkumpul'];
+
+      const rows: (string | number)[][] = recap.rows.map((r, idx) =>
+        isSingleMonth
+          ? [idx + 1, r.opsName, r.total > 0 ? formatRupiah(r.total, false) : '-']
+          : [
+              idx + 1,
+              r.opsName,
+              ...r.monthly.map(v => (v > 0 ? formatNumberID(v, 0) : '-')),
+              r.total > 0 ? formatRupiah(r.total, false) : '-',
+            ]
+      );
+
+      const footRows: (string | number)[][] = [
+        isSingleMonth
+          ? ['', 'TOTAL GABUNGAN', formatRupiah(recap.grandTotal, false)]
+          : [
+              '',
+              'TOTAL GABUNGAN',
+              ...recap.monthlyTotals.map(v => (v > 0 ? formatNumberID(v, 0) : '-')),
+              formatRupiah(recap.grandTotal, false),
+            ],
+      ];
+
+      const { fontSize: tblFontSize, horizPadding: tblHorizPad } =
+        getPDFTableLayoutMetrics(headers.length);
+      const safetyPad = 1.2;
+
+      const measureColMinW = (cIdx: number, includeFoot = true): number => {
+        let maxW = measurePDFTextWidth(String(headers[cIdx] ?? ''), tblFontSize, 'bold');
+        rows.forEach(row => {
+          const val = String(row[cIdx] ?? '');
+          if (!val || val === '-') return;
+          const w = measurePDFTextWidth(val, tblFontSize, 'normal');
+          if (w > maxW) maxW = w;
+        });
+        if (includeFoot) {
+          footRows.forEach(row => {
+            const val = String(row[cIdx] ?? '');
+            if (!val || val === '-') return;
+            const w = measurePDFTextWidth(val, tblFontSize, 'bold');
+            if (w > maxW) maxW = w;
+          });
+        }
+        return Math.ceil((maxW + tblHorizPad + safetyPad) * 10) / 10;
+      };
+
+      const colWidths = headers.map((_, idx) => measureColMinW(idx, true));
+      const requiredTotalW = colWidths.reduce((s, w) => s + w, 0);
+      const exportOrientation: 'portrait' | 'landscape' =
+        requiredTotalW <= 186 ? 'portrait' : 'landscape';
+      const usableW = exportOrientation === 'portrait' ? 186 : 273;
+      const spareW = Math.max(0, usableW - requiredTotalW);
+
+      const columnStyles: Record<
+        number,
+        { cellWidth?: number; halign?: 'left' | 'center' | 'right' }
+      > = {};
+      headers.forEach((_, idx) => {
+        const extra = idx === 1 ? spareW : 0;
+        columnStyles[idx] = {
+          cellWidth: Math.round((colWidths[idx] + extra) * 10) / 10,
+          halign: idx === 0 ? 'center' : idx === 1 ? 'left' : 'right',
+        };
+      });
+
+      downloadPDF({
+        filename: `Rekap_Iuran_Gabungan_${period.fileSuffix}.pdf`,
+        title: `REKAPITULASI IURAN GABUNGAN PER OPS (${period.periodLabel.toUpperCase()})`,
+        subtitle: `Organisasi: ${activeOPS.nama} | Periode: ${period.periodLabel}`,
+        opsName: activeOPS.nama,
+        orientation: exportOrientation,
+        includeSignatures: period.includeSignatures,
+        summaryItems: [
+          { label: 'Jumlah OPS', value: `${recap.rows.length} OPS` },
+          { label: 'Periode Rekap', value: period.periodLabel },
+          { label: 'Total Uang Terkumpul', value: formatRupiah(recap.grandTotal, false) },
+        ],
+        headers,
+        rows,
+        footRows,
+        footerNotes: isSingleMonth
+          ? undefined
+          : [
+              `Keterangan: Nominal per bulan (${MONTH_SHORT_ID[period.startMonth - 1]}–${MONTH_SHORT_ID[period.endMonth - 1]}) dinyatakan dalam Rupiah (Rp). Tanda "-" menandakan belum ada uang terkumpul pada bulan tersebut.`,
+            ],
+        columnStyles,
       });
     } else {
       // Export Matriks Pembayaran Iuran: jika > 1 bulan gunakan Landscape dengan rincian 1 kolom per bulan; jika 1 bulan gunakan Portrait 8 kolom ringkas
@@ -1085,7 +1260,11 @@ export const PelangganView: React.FC<Props> = ({
                 }`}
               >
                 <CreditCard className="w-3.5 h-3.5" />
-                <span>Matriks Pembayaran Iuran ({matriksYear})</span>
+                <span>
+                  {isAllOPS
+                    ? `Rekap Iuran Gabungan (${matriksYear})`
+                    : `Matriks Pembayaran Iuran (${matriksYear})`}
+                </span>
               </button>
               <button
                 onClick={() => setActiveSubTab('realisasi')}
@@ -1820,7 +1999,9 @@ export const PelangganView: React.FC<Props> = ({
                 <div className="flex items-center gap-2.5 flex-wrap">
                   <h3 className="font-bold text-xs uppercase tracking-wider flex items-center gap-2 text-white">
                     <CreditCard className="w-4 h-4 text-teal-300" />
-                    Matriks Pembayaran Iuran Warga
+                    {isAllOPS
+                      ? 'Rekapitulasi Iuran Gabungan per OPS'
+                      : 'Matriks Pembayaran Iuran Warga'}
                   </h3>
                   {/* Matrix Year Picker */}
                   <div className="flex items-center gap-1.5 bg-teal-900/90 px-2 py-0.5 rounded-md border border-teal-600/70">
@@ -1861,7 +2042,9 @@ export const PelangganView: React.FC<Props> = ({
                   </div>
                 </div>
                 <p className="text-[11px] text-teal-200 mt-0.5">
-                  Klik pada kotak bulan untuk mencatat atau mengubah nominal pembayaran iuran warga
+                  {isAllOPS
+                    ? 'Ringkasan total uang iuran terkumpul per OPS untuk setiap bulannya'
+                    : 'Klik pada kotak bulan untuk mencatat atau mengubah nominal pembayaran iuran warga'}
                 </p>
               </div>
 
@@ -1882,20 +2065,20 @@ export const PelangganView: React.FC<Props> = ({
                   type="button"
                   onClick={handleExportCSV}
                   className="px-3 py-1.5 bg-teal-700 hover:bg-teal-600 text-white text-xs rounded-lg transition-all border border-teal-500/50 flex items-center gap-1.5 cursor-pointer font-medium"
-                  title="Download data matriks pembayaran ke CSV"
+                  title={isAllOPS ? 'Download rekap iuran gabungan ke CSV' : 'Download data matriks pembayaran ke CSV'}
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Export Matriks CSV</span>
+                  <span>{isAllOPS ? 'Export Rekap CSV' : 'Export Matriks CSV'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleExportPDF}
                   className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white text-xs rounded-lg transition-all border border-rose-400/50 flex items-center gap-1.5 cursor-pointer font-bold shadow-xs"
-                  title="Download data matriks pembayaran ke PDF"
+                  title={isAllOPS ? 'Download rekap iuran gabungan ke PDF' : 'Download data matriks pembayaran ke PDF'}
                 >
                   <FileText className="w-3.5 h-3.5" />
-                  <span>Export Matriks PDF</span>
+                  <span>{isAllOPS ? 'Export Rekap PDF' : 'Export Matriks PDF'}</span>
                 </button>
               </div>
             </div>
@@ -1975,6 +2158,120 @@ export const PelangganView: React.FC<Props> = ({
               </div>
             </div>
 
+            {/* Summary Table vs Individual Matrix */}
+            {isAllOPS ? (() => {
+              const combinedRecap = buildCombinedOpsIuranRecap(matriksYear, visibleMonthNumbers);
+              return (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="bg-teal-700 text-white uppercase text-[11px] font-bold">
+                      <tr>
+                        <th className="px-2 py-3 text-center w-14 min-w-[56px] max-w-[56px] border-r border-teal-600 sticky left-0 z-30 bg-teal-700 whitespace-nowrap">
+                          No
+                        </th>
+                        <th className="px-3.5 py-3 border-r border-teal-600 min-w-[200px] sticky left-[56px] z-30 bg-teal-700 shadow-[3px_0_6px_-2px_rgba(0,0,0,0.2)] whitespace-nowrap">
+                          Nama OPS
+                        </th>
+                        {isSingleMonthView ? (
+                          <th className="px-4 py-3 text-right whitespace-nowrap">
+                            Total Uang Terkumpul ({singleMonthName} {matriksYear})
+                          </th>
+                        ) : (
+                          <>
+                            {visibleMonthNumbers.map(mNum => (
+                              <th
+                                key={mNum}
+                                className="px-3 py-3 text-right border-r border-teal-600 min-w-[100px] whitespace-nowrap"
+                              >
+                                {MONTH_SHORT_ID[mNum - 1]}
+                              </th>
+                            ))}
+                            <th className="px-4 py-3 text-right bg-teal-800 min-w-[140px] whitespace-nowrap">
+                              Total Terkumpul
+                            </th>
+                          </>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {combinedRecap.rows.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={isSingleMonthView ? 3 : visibleMonthNumbers.length + 3}
+                            className="px-6 py-10 text-center text-slate-400 text-xs"
+                          >
+                            Belum ada data OPS terdaftar.
+                          </td>
+                        </tr>
+                      ) : (
+                        combinedRecap.rows.map((row, idx) => (
+                          <tr
+                            key={row.opsId}
+                            className={idx % 2 === 1 ? 'bg-slate-50/70 hover:bg-teal-50/50 transition-colors' : 'bg-white hover:bg-teal-50/50 transition-colors'}
+                          >
+                            <td className={`px-2 py-3 text-center font-mono text-slate-500 border-r border-slate-200 sticky left-0 z-10 w-14 min-w-[56px] max-w-[56px] ${idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}`}>
+                              {idx + 1}
+                            </td>
+                            <td className={`px-3.5 py-3 font-bold text-slate-900 border-r border-slate-200 sticky left-[56px] z-10 shadow-[3px_0_6px_-2px_rgba(0,0,0,0.08)] whitespace-nowrap ${idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}`}>
+                              {row.opsName}
+                            </td>
+                            {isSingleMonthView ? (
+                              <td className="px-4 py-3 text-right font-mono font-bold text-emerald-800 tabular-nums whitespace-nowrap">
+                                {row.total > 0 ? formatRupiah(row.total, true) : '-'}
+                              </td>
+                            ) : (
+                              <>
+                                {row.monthly.map((amt, mIdx) => (
+                                  <td
+                                    key={visibleMonthNumbers[mIdx]}
+                                    className={`px-3 py-3 text-right font-mono border-r border-slate-200 tabular-nums whitespace-nowrap ${
+                                      amt > 0 ? 'text-slate-800 font-semibold' : 'text-slate-400'
+                                    }`}
+                                  >
+                                    {amt > 0 ? formatRupiah(amt, false) : '-'}
+                                  </td>
+                                ))}
+                                <td className="px-4 py-3 text-right font-mono font-black text-emerald-800 bg-emerald-50/50 tabular-nums whitespace-nowrap">
+                                  {row.total > 0 ? formatRupiah(row.total, true) : '-'}
+                                </td>
+                              </>
+                            )}
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                    <tfoot className="border-t-2 border-teal-700 bg-teal-50 font-bold text-slate-900">
+                      <tr>
+                        <td className="sticky left-0 z-20 w-14 min-w-[56px] max-w-[56px] border-r border-teal-200 bg-teal-50"></td>
+                        <td className="px-3.5 py-3 uppercase text-[11px] text-teal-950 font-black border-r border-teal-200 sticky left-[56px] z-20 bg-teal-50 shadow-[3px_0_6px_-2px_rgba(0,0,0,0.12)] whitespace-nowrap">
+                          Total Gabungan
+                        </td>
+                        {isSingleMonthView ? (
+                          <td className="px-4 py-3 text-right font-mono text-xs font-black text-emerald-900 bg-emerald-100 tabular-nums whitespace-nowrap">
+                            {formatRupiah(combinedRecap.grandTotal, true)}
+                          </td>
+                        ) : (
+                          <>
+                            {combinedRecap.monthlyTotals.map((tot, mIdx) => (
+                              <td
+                                key={visibleMonthNumbers[mIdx]}
+                                className="px-3 py-3 text-right font-mono text-[11px] font-extrabold text-emerald-900 border-r border-teal-200 bg-emerald-50/70 tabular-nums whitespace-nowrap"
+                              >
+                                {tot > 0 ? formatRupiah(tot, false) : '-'}
+                              </td>
+                            ))}
+                            <td className="px-4 py-3 text-right font-mono text-xs font-black text-emerald-950 bg-emerald-100 tabular-nums whitespace-nowrap">
+                              {formatRupiah(combinedRecap.grandTotal, true)}
+                            </td>
+                          </>
+                        )}
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              );
+            })() : (
+              <>
             {/* Color Legend from Spreadsheet */}
             <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
               <span className="font-semibold text-slate-700">Keterangan Warna Status:</span>
@@ -2649,6 +2946,8 @@ export const PelangganView: React.FC<Props> = ({
               pageSizeOptions={[10, 25, 50, 100]}
               itemLabel="pelanggan matriks"
             />
+              </>
+            )}
           </div>
         );
       })()}
@@ -2755,6 +3054,8 @@ export const PelangganView: React.FC<Props> = ({
         title={
           activeSubTab === 'daftar'
             ? 'Export PDF Daftar Pelanggan'
+            : isAllOPS
+            ? 'Export PDF Rekap Iuran Gabungan'
             : 'Export PDF Matriks Iuran Warga'
         }
         subtitle={activeOPS.nama}
