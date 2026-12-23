@@ -48,7 +48,7 @@ import {
   ExportPDFPeriod,
 } from './modals/ModalExportPDFPeriode';
 import { GrafikRealisasiIuran } from './GrafikRealisasiIuran';
-import { GrafikTrenPelanggan } from './GrafikTrenPelanggan';
+import { GrafikTrenPelanggan, OPS_LINE_COLORS } from './GrafikTrenPelanggan';
 import { GrafikPenghuniRumah } from './GrafikPenghuniRumah';
 import { Pagination } from './Pagination';
 
@@ -747,6 +747,30 @@ export const PelangganView: React.FC<Props> = ({
         };
       });
 
+      const chartYear = period.year;
+      const chartMonthNumbers = Array.from({ length: 12 }, (_, i) => i + 1);
+      const isAktifDiAkhirBulan = (p: Pelanggan, mNum: number) => {
+        const mStr = String(mNum).padStart(2, '0');
+        const monthEnd = `${chartYear}-${mStr}-31`;
+        const mulai = String(p?.tanggalMulai || '').slice(0, 10) || `${chartYear}-01-01`;
+        if (mulai > monthEnd) return false;
+        const tglBerhenti = String(p?.tanggalBerhenti || '').slice(0, 10);
+        if (p.status === 'Berhenti' && tglBerhenti) {
+          return tglBerhenti > monthEnd;
+        }
+        return true;
+      };
+      const bottomChartSeries = recap.rows.map((r, idx) => {
+        const pels = exportPelanggan.filter(p => (p.opsId || 'unknown') === r.opsId);
+        return {
+          name: r.opsName,
+          color: OPS_LINE_COLORS[idx % OPS_LINE_COLORS.length],
+          values: chartMonthNumbers.map(mNum =>
+            pels.filter(p => isAktifDiAkhirBulan(p, mNum)).length
+          ),
+        };
+      });
+
       downloadPDF({
         filename: `Rekap_Pelanggan_Gabungan_${period.fileSuffix}.pdf`,
         title: `REKAPITULASI DATA PELANGGAN GABUNGAN PER OPS (${period.periodLabel.toUpperCase()})`,
@@ -768,6 +792,17 @@ export const PelangganView: React.FC<Props> = ({
         footerNotes: [
           'Keterangan: Kolom Penghuni (Jiwa) dan Potensi Iuran / Bln dihitung khusus dari pelanggan Rumah Tangga / pelanggan berstatus Aktif.',
         ],
+        bottomChart:
+          bottomChartSeries.length > 0
+            ? {
+                title: 'Perbandingan Tren Pelanggan Aktif per OPS (KK)',
+                subtitle: `${activeOPS.nama} — Tahun ${chartYear}`,
+                labels: MONTH_SHORT_ID,
+                series: bottomChartSeries,
+                yUnit: 'KK',
+                caption: `* Menampilkan perbandingan jumlah pelanggan aktif kumulatif per bulan untuk masing-masing OPS sepanjang tahun ${chartYear}.`,
+              }
+            : undefined,
         columnStyles,
       });
     } else if (activeSubTab === 'daftar') {

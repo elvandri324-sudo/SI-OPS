@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -31,7 +31,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 
-const OPS_LINE_COLORS = [
+export const OPS_LINE_COLORS = [
   '#0d9488',
   '#2563eb',
   '#d97706',
@@ -56,8 +56,18 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
   selectedYear,
 }) => {
   const isAllOPS = activeOPS.id === 'all';
-  const [chartMode, setChartMode] = useState<'area' | 'perOps' | 'bar' | 'table'>('area');
+  const [chartMode, setChartMode] = useState<'area' | 'perOps' | 'bar' | 'table'>(
+    isAllOPS ? 'perOps' : 'area'
+  );
   const chartContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setChartMode(prev => {
+      if (isAllOPS && prev === 'area') return 'perOps';
+      if (!isAllOPS && prev === 'perOps') return 'area';
+      return prev;
+    });
+  }, [isAllOPS]);
 
   const opsMap = useMemo(() => {
     const map = new Map<string, OPSProfile>();
@@ -327,6 +337,22 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
           })()
         : undefined;
 
+    const bottomChart =
+      isAllOPS && perOpsData.length > 0
+        ? {
+            title: 'Perbandingan Tren Pelanggan Aktif per OPS (KK)',
+            subtitle: `${activeOPS.nama} — Tahun ${selectedYear}`,
+            labels: MONTH_SHORT_ID,
+            series: perOpsData.map(s => ({
+              name: s.opsName,
+              color: s.color,
+              values: s.monthlyAktif,
+            })),
+            yUnit: 'KK',
+            caption: `* Menampilkan perbandingan jumlah pelanggan aktif kumulatif per bulan untuk masing-masing OPS sepanjang tahun ${selectedYear}.`,
+          }
+        : undefined;
+
     downloadPDF({
       filename: `Tren_Pertumbuhan_Pelanggan_${activeOPS.kode}_${selectedYear}.pdf`,
       title: `TREN PERTUMBUHAN PELANGGAN WARGA (${selectedYear})`,
@@ -342,8 +368,84 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
       headers,
       rows,
       extraTables,
+      bottomChart,
     });
   };
+
+  const renderPerOpsChartCard = () => (
+    <div ref={chartContainerRef} className="space-y-3 p-4 bg-white rounded-xl border border-slate-200/80 shadow-2xs">
+      <div className="flex items-center justify-between pb-1 border-b border-slate-100 flex-wrap gap-2">
+        <div>
+          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+            Perbandingan Tren Pelanggan Aktif per OPS (KK)
+          </h4>
+          <p className="text-[11px] text-slate-500">
+            {activeOPS.nama} — Tahun {selectedYear}
+          </p>
+        </div>
+        <BtnCopyGrafik
+          chartRef={chartContainerRef}
+          fileName={`Grafik_Tren_Pelanggan_Per_OPS_${selectedYear}`}
+          chartTitle="Grafik Tren Pelanggan per OPS"
+          variant="slate"
+        />
+      </div>
+
+      <div className="h-72 w-full pt-1">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart
+            data={monthlyData}
+            margin={{ top: 10, right: 20, left: 0, bottom: 20 }}
+          >
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+            <XAxis
+              dataKey="bulan"
+              tickLine={false}
+              axisLine={{ stroke: '#cbd5e1' }}
+              tick={{ fill: '#475569', fontSize: 11, fontWeight: 600 }}
+            />
+            <YAxis
+              tickLine={false}
+              axisLine={false}
+              tickFormatter={val => `${val} KK`}
+              tick={{ fill: '#64748b', fontSize: 10 }}
+            />
+            <Tooltip
+              formatter={(value: any, name: any) => [`${formatNumberID(Number(value) || 0, 0)} KK`, name]}
+              contentStyle={{
+                backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                border: '1px solid #334155',
+                borderRadius: '10px',
+                color: '#fff',
+                fontSize: '12px',
+              }}
+              labelStyle={{ color: '#5eead4', fontWeight: 700, marginBottom: '4px' }}
+            />
+            <Legend
+              wrapperStyle={{ paddingTop: '8px', fontSize: '11px', fontWeight: 600 }}
+              iconType="circle"
+              iconSize={8}
+            />
+            {perOpsData.map(series => (
+              <Line
+                key={series.opsId}
+                type="monotone"
+                dataKey={series.opsId}
+                name={series.opsName}
+                stroke={series.color}
+                strokeWidth={2.5}
+                dot={{ r: 3 }}
+                activeDot={{ r: 5 }}
+              />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+      <p className="text-2xs text-slate-400 text-center italic">
+        * Menampilkan perbandingan jumlah pelanggan aktif kumulatif per bulan untuk masing-masing OPS sepanjang tahun {selectedYear}.
+      </p>
+    </div>
+  );
 
   // Custom Tooltip
   const CustomTooltip = ({ active, payload, label }: any) => {
@@ -601,80 +703,7 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
         </div>
       )}
 
-      {effectiveChartMode === 'perOps' && isAllOPS && perOpsData.length > 0 && (
-        <div ref={chartContainerRef} className="space-y-3 p-4 bg-white rounded-xl border border-slate-200/80 shadow-2xs">
-          <div className="flex items-center justify-between pb-1 border-b border-slate-100 flex-wrap gap-2">
-            <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                Perbandingan Tren Pelanggan Aktif per OPS (KK)
-              </h4>
-              <p className="text-[11px] text-slate-500">
-                {activeOPS.nama} — Tahun {selectedYear}
-              </p>
-            </div>
-            <BtnCopyGrafik
-              chartRef={chartContainerRef}
-              fileName={`Grafik_Tren_Pelanggan_Per_OPS_${selectedYear}`}
-              chartTitle="Grafik Tren Pelanggan per OPS"
-              variant="slate"
-            />
-          </div>
-
-          <div className="h-72 w-full pt-1">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={monthlyData}
-                margin={{ top: 10, right: 20, left: 0, bottom: 20 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis
-                  dataKey="bulan"
-                  tickLine={false}
-                  axisLine={{ stroke: '#cbd5e1' }}
-                  tick={{ fill: '#475569', fontSize: 11, fontWeight: 600 }}
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={val => `${val} KK`}
-                  tick={{ fill: '#64748b', fontSize: 10 }}
-                />
-                <Tooltip
-                  formatter={(value: any, name: any) => [`${formatNumberID(Number(value) || 0, 0)} KK`, name]}
-                  contentStyle={{
-                    backgroundColor: 'rgba(15, 23, 42, 0.95)',
-                    border: '1px solid #334155',
-                    borderRadius: '10px',
-                    color: '#fff',
-                    fontSize: '12px',
-                  }}
-                  labelStyle={{ color: '#5eead4', fontWeight: 700, marginBottom: '4px' }}
-                />
-                <Legend
-                  wrapperStyle={{ paddingTop: '8px', fontSize: '11px', fontWeight: 600 }}
-                  iconType="circle"
-                  iconSize={8}
-                />
-                {perOpsData.map(series => (
-                  <Line
-                    key={series.opsId}
-                    type="monotone"
-                    dataKey={series.opsId}
-                    name={series.opsName}
-                    stroke={series.color}
-                    strokeWidth={2.5}
-                    dot={{ r: 3 }}
-                    activeDot={{ r: 5 }}
-                  />
-                ))}
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-          <p className="text-2xs text-slate-400 text-center italic">
-            * Menampilkan perbandingan jumlah pelanggan aktif kumulatif per bulan untuk masing-masing OPS sepanjang tahun {selectedYear}.
-          </p>
-        </div>
-      )}
+      {effectiveChartMode === 'perOps' && isAllOPS && perOpsData.length > 0 && renderPerOpsChartCard()}
 
       {effectiveChartMode === 'bar' && (
         <div ref={chartContainerRef} className="space-y-3 p-4 bg-white rounded-xl border border-slate-200/80 shadow-2xs">
@@ -818,6 +847,8 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
               </table>
             </div>
           )}
+
+          {isAllOPS && perOpsData.length > 0 && renderPerOpsChartCard()}
 
           <div className="overflow-x-auto rounded-lg border border-slate-200">
             <table className="w-full text-xs text-left border-collapse">

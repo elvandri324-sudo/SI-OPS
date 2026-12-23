@@ -20,6 +20,21 @@ export interface PDFSignatureItem {
   name?: string;
 }
 
+export interface PDFLineChartSeries {
+  name: string;
+  color: string;
+  values: number[];
+}
+
+export interface PDFLineChart {
+  title: string;
+  subtitle?: string;
+  labels: string[];
+  series: PDFLineChartSeries[];
+  yUnit?: string;
+  caption?: string;
+}
+
 export interface ExportPDFOptions {
   filename: string;
   title: string;
@@ -32,6 +47,7 @@ export interface ExportPDFOptions {
   footRows?: (string | number)[][];
   extraTables?: PDFExtraTable[];
   footerNotes?: string[];
+  bottomChart?: PDFLineChart;
   columnStyles?: Record<number, { cellWidth?: number; halign?: 'left' | 'center' | 'right' }>;
   inactiveRowHighlight?: {
     rowIndices: number[];
@@ -111,6 +127,7 @@ export function downloadPDF(options: ExportPDFOptions): void {
     footRows = [],
     extraTables = [],
     footerNotes = [],
+    bottomChart,
     columnStyles,
     inactiveRowHighlight,
     ketuaName,
@@ -569,10 +586,11 @@ export function downloadPDF(options: ExportPDFOptions): void {
     const lastTableY = (doc as any).lastAutoTable?.finalY || currentY + 20;
     const noteMetrics = prepareFooterNoteLines(doc, pageWidth, marginX);
     const effectiveSigTopGap = noteMetrics.lines.length > 0 ? 7 : sigTopGap;
-    const sigFitsOnLastPage = !includeSignatures
-      ? true
-      : lastTableY + noteMetrics.totalHeight + effectiveSigTopGap + sigBlockHeight <=
-        pageHeight - bottomFooterSafeMargin;
+    const sigFitsOnLastPage =
+      !includeSignatures || Boolean(bottomChart?.series?.length)
+        ? true
+        : lastTableY + noteMetrics.totalHeight + effectiveSigTopGap + sigBlockHeight <=
+          pageHeight - bottomFooterSafeMargin;
 
     let lastTableRowsOnFinalPage = 0;
     bodyRowPageMap.forEach(pageNum => {
@@ -657,9 +675,180 @@ export function downloadPDF(options: ExportPDFOptions): void {
     afterNotesY = noteY + noteMetrics.boxHeight;
   }
 
+  // Optional Bottom Line Chart (crisp vector rendering directly below recap table/notes)
+  if (bottomChart && bottomChart.series.length > 0 && bottomChart.labels.length > 0) {
+    const parseHex = (hex: string): [number, number, number] => {
+      const clean = hex.replace('#', '').trim();
+      const full = clean.length === 3
+        ? clean.split('').map(ch => ch + ch).join('')
+        : clean.padEnd(6, '0').slice(0, 6);
+      const r = parseInt(full.slice(0, 2), 16);
+      const g = parseInt(full.slice(2, 4), 16);
+      const b = parseInt(full.slice(4, 6), 16);
+      return [
+        Number.isFinite(r) ? r : 13,
+        Number.isFinite(g) ? g : 148,
+        Number.isFinite(b) ? b : 136,
+      ];
+    };
+
+    const chartTopGap = 6;
+    const desiredChartH = orientation === 'landscape' ? 76 : 78;
+    const chartBoxW = pageWidth - marginX * 2;
+    let chartY = afterNotesY + chartTopGap;
+
+    if (chartY + desiredChartH > pageHeight - bottomFooterSafeMargin) {
+      doc.addPage();
+      chartY = 14;
+    }
+
+    // Outer card
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(226, 232, 240); // slate-200
+    doc.setLineWidth(0.25);
+    doc.roundedRect(marginX, chartY, chartBoxW, desiredChartH, 1.8, 1.8, 'FD');
+
+    // Title & subtitle
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.2);
+    doc.setTextColor(30, 41, 59); // slate-800
+    doc.text(bottomChart.title.toUpperCase(), marginX + 5, chartY + 6.2);
+
+    let headerBottomY = chartY + 8.5;
+    if (bottomChart.subtitle) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.8);
+      doc.setTextColor(100, 116, 139); // slate-500
+      doc.text(bottomChart.subtitle, marginX + 5, chartY + 9.8);
+      headerBottomY = chartY + 11.8;
+    }
+
+    doc.setDrawColor(241, 245, 249); // slate-100
+    doc.line(marginX + 4, headerBottomY, marginX + chartBoxW - 4, headerBottomY);
+
+    // Plot area geometry
+    const yUnitSuffix = bottomChart.yUnit ? ` ${bottomChart.yUnit}` : '';
+    const rawMax = Math.max(
+      1,
+      ...bottomChart.series.flatMap(s => s.values.map(v => Number(v) || 0))
+    );
+    const tickCount = 4;
+    const roughStep = rawMax / tickCount;
+    const stepMag = Math.pow(10, Math.floor(Math.log10(Math.max(1, roughStep))));
+    const niceMult =
+      roughStep / stepMag <= 1 ? 1 : roughStep / stepMag <= 2 ? 2 : roughStep / stepMag <= 2.5 ? 2.5 : roughStep / stepMag <= 5 ? 5 : 10;
+    const yStep = Math.max(1, Math.ceil((niceMult * stepMag) / 5) * 5 || Math.ceil(niceMult * stepMag));
+    const yMax = Math.max(yStep * tickCount, Math.ceil(rawMax / yStep) * yStep);
+
+    const plotLeft = marginX + 18;
+    const plotRight = marginX + chartBoxW - 8;
+    const plotTop = headerBottomY + 4;
+    const plotBottom = chartY + desiredChartH - (bottomChart.caption ? 18 : 13);
+    const plotW = Math.max(10, plotRight - plotLeft);
+    const plotH = Math.max(10, plotBottom - plotTop);
+
+    // Horizontal dashed gridlines & Y labels
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.2);
+    for (let t = 0; t <= tickCount; t++) {
+      const tickVal = (yMax / tickCount) * t;
+      const py = plotBottom - (tickVal / yMax) * plotH;
+      doc.setDrawColor(t === 0 ? 203 : 241, t === 0 ? 213 : 245, t === 0 ? 225 : 249);
+      doc.setLineWidth(t === 0 ? 0.3 : 0.2);
+      if (t > 0 && typeof (doc as any).setLineDashPattern === 'function') {
+        (doc as any).setLineDashPattern([1, 1], 0);
+      } else if (typeof (doc as any).setLineDashPattern === 'function') {
+        (doc as any).setLineDashPattern([], 0);
+      }
+      doc.line(plotLeft, py, plotRight, py);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`${Math.round(tickVal)}${yUnitSuffix}`, plotLeft - 2.5, py + 1.1, { align: 'right' });
+    }
+    if (typeof (doc as any).setLineDashPattern === 'function') {
+      (doc as any).setLineDashPattern([], 0);
+    }
+
+    // X-axis labels
+    const labelCount = bottomChart.labels.length;
+    const getX = (idx: number) =>
+      labelCount <= 1 ? plotLeft + plotW / 2 : plotLeft + (idx / (labelCount - 1)) * plotW;
+    const getY = (val: number) => plotBottom - (Math.max(0, Math.min(yMax, val)) / yMax) * plotH;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.4);
+    doc.setTextColor(71, 85, 105);
+    bottomChart.labels.forEach((lbl, idx) => {
+      doc.text(lbl, getX(idx), plotBottom + 4.2, { align: 'center' });
+    });
+
+    // Draw series lines + white-centered circular markers
+    bottomChart.series.forEach(series => {
+      const [cr, cg, cb] = parseHex(series.color);
+      doc.setDrawColor(cr, cg, cb);
+      doc.setLineWidth(0.65);
+
+      const pts = bottomChart.labels.map((_, idx) => ({
+        x: getX(idx),
+        y: getY(Number(series.values[idx]) || 0),
+      }));
+
+      // Smooth cubic horizontal-tangent curve between points (clamped to [plotTop, plotBottom])
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[i];
+        const p1 = pts[i + 1];
+        const dx = p1.x - p0.x;
+        const cp1x = p0.x + dx * 0.4;
+        const cp2x = p1.x - dx * 0.4;
+        doc.lines(
+          [[cp1x - p0.x, 0, cp2x - p0.x, p1.y - p0.y, p1.x - p0.x, p1.y - p0.y]],
+          p0.x,
+          p0.y
+        );
+      }
+
+      // Data dots
+      doc.setLineWidth(0.45);
+      pts.forEach(pt => {
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(cr, cg, cb);
+        doc.circle(pt.x, pt.y, 0.9, 'FD');
+      });
+    });
+
+    // Centered legend below X-axis
+    const legendY = plotBottom + 9.2;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.5);
+    const legendGap = 6;
+    const itemWidths = bottomChart.series.map(s => 3.6 + doc.getTextWidth(s.name));
+    const totalLegendW =
+      itemWidths.reduce((s, w) => s + w, 0) + Math.max(0, bottomChart.series.length - 1) * legendGap;
+    let lx = marginX + (chartBoxW - Math.min(totalLegendW, chartBoxW - 10)) / 2;
+    bottomChart.series.forEach((series, idx) => {
+      const [cr, cg, cb] = parseHex(series.color);
+      doc.setFillColor(cr, cg, cb);
+      doc.circle(lx + 1, legendY - 0.8, 1.0, 'F');
+      doc.setTextColor(cr, cg, cb);
+      doc.text(series.name, lx + 3.2, legendY);
+      lx += itemWidths[idx] + legendGap;
+    });
+
+    // Optional italic caption
+    if (bottomChart.caption) {
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(6.2);
+      doc.setTextColor(148, 163, 184); // slate-400
+      doc.text(bottomChart.caption, marginX + chartBoxW / 2, chartY + desiredChartH - 3.2, {
+        align: 'center',
+      });
+    }
+
+    afterNotesY = chartY + desiredChartH;
+  }
+
   // Signature Block (opsional)
   if (includeSignatures) {
-    let sigY = afterNotesY + (noteMetrics.lines.length > 0 ? 7 : sigTopGap);
+    let sigY = afterNotesY + (bottomChart ? 7 : noteMetrics.lines.length > 0 ? 7 : sigTopGap);
 
     if (sigY + sigBlockHeight > pageHeight - bottomFooterSafeMargin) {
       doc.addPage();
