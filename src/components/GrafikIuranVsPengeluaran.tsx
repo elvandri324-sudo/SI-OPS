@@ -18,6 +18,7 @@ import {
   Table as TableIcon,
   Download,
   FileText,
+  FileSpreadsheet,
   AlertCircle,
   CheckCircle2,
   DollarSign,
@@ -222,7 +223,7 @@ export const GrafikIuranVsPengeluaran: React.FC<Props> = ({
     );
   };
 
-  const handleExportPDF = () => {
+  const handleExportPDF = (format: 'pdf' | 'excel' = 'pdf') => {
     const headers = [
       'No',
       'Bulan',
@@ -265,6 +266,7 @@ export const GrafikIuranVsPengeluaran: React.FC<Props> = ({
       subtitle: `Organisasi: ${activeOPS.nama} | Tahun: ${selectedYear}`,
       opsName: activeOPS.nama,
       orientation: 'landscape',
+      exportFormat: format,
       summaryItems: [
         { label: 'Target Tagihan Setahun', value: formatRupiah(totals.totalPotensi, false) },
         { label: 'Realisasi Iuran', value: formatRupiah(totals.totalRealisasi, false) },
@@ -359,10 +361,21 @@ export const GrafikIuranVsPengeluaran: React.FC<Props> = ({
             <span className="hidden sm:inline">Export CSV</span>
           </button>
 
+          {/* Export Excel button */}
+          <button
+            type="button"
+            onClick={() => handleExportPDF('excel')}
+            className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer"
+            title="Download Excel (.xlsx) Rekapitulasi Komparasi"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            <span className="hidden sm:inline">Excel</span>
+          </button>
+
           {/* Export PDF button */}
           <button
             type="button"
-            onClick={handleExportPDF}
+            onClick={() => handleExportPDF('pdf')}
             className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer"
             title="Download PDF Rekapitulasi Komparasi"
           >

@@ -1,3 +1,5 @@
+import * as XLSX from 'xlsx';
+
 export const MONTH_NAMES_ID = [
   'Januari',
   'Februari',
@@ -164,6 +166,38 @@ export function downloadCSV(filename: string, headers: string[], rows: (string |
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+}
+
+export function downloadExcel(
+  filename: string,
+  headers: string[],
+  rows: (string | number)[][],
+  sheetName = 'Data'
+) {
+  const xlsxFilename =
+    filename.replace(/\.csv$/i, '').replace(/\.xlsx$/i, '') + '.xlsx';
+  const normalizedRows = rows.map(row =>
+    row.map(cell => (cell === null || cell === undefined ? '' : cell))
+  );
+  const ws = XLSX.utils.aoa_to_sheet([
+    headers.map(h => String(h ?? '')),
+    ...normalizedRows,
+  ]);
+
+  ws['!cols'] = headers.map((h, colIdx) => {
+    let maxLen = String(h ?? '').length;
+    for (let r = 0; r < normalizedRows.length; r++) {
+      const len = String(normalizedRows[r]?.[colIdx] ?? '').length;
+      if (len > maxLen) maxLen = len;
+    }
+    return { wch: Math.min(48, Math.max(10, maxLen + 3)) };
+  });
+
+  const safeSheetName =
+    sheetName.replace(/[\\/?*[\]:]/g, ' ').trim().slice(0, 31) || 'Data';
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
+  XLSX.writeFile(wb, xlsxFilename);
 }
 
 export function parseYearMonthFromDate(dateStr?: string): { year: number; month: number } | null {

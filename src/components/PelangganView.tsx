@@ -780,6 +780,7 @@ export const PelangganView: React.FC<Props> = ({
         opsName: activeOPS.nama,
         orientation: exportOrientation,
         includeSignatures: period.includeSignatures,
+        exportFormat: period.exportFormat,
         summaryItems: [
           { label: 'Jumlah OPS', value: `${recap.rows.length} OPS` },
           { label: 'Total Pelanggan', value: `${formatNumberID(recap.totals.total, 0)} KK` },
@@ -908,6 +909,7 @@ export const PelangganView: React.FC<Props> = ({
         opsName: activeOPS.nama,
         orientation: 'landscape',
         includeSignatures: period.includeSignatures,
+        exportFormat: period.exportFormat,
         summaryItems: [
           { label: 'Total Pelanggan (Periode)', value: `${exportPelanggan.length} KK` },
           {
@@ -1017,6 +1019,7 @@ export const PelangganView: React.FC<Props> = ({
         opsName: activeOPS.nama,
         orientation: exportOrientation,
         includeSignatures: period.includeSignatures,
+        exportFormat: period.exportFormat,
         summaryItems: [
           { label: 'Jumlah OPS', value: `${recap.rows.length} OPS` },
           { label: 'Periode Rekap', value: period.periodLabel },
@@ -1437,6 +1440,7 @@ export const PelangganView: React.FC<Props> = ({
         opsName: activeOPS.nama,
         orientation: exportOrientation,
         includeSignatures: period.includeSignatures,
+        exportFormat: period.exportFormat,
         summaryItems: [
           { label: `Total Realisasi (${period.periodLabel})`, value: formatRupiah(grandTotalRealisasi, false) },
           { label: isFullYearRange ? 'Target Tagihan Setahun' : 'Target Tagihan Periode', value: formatRupiah(grandTotalTarget, false) },
@@ -1731,15 +1735,15 @@ export const PelangganView: React.FC<Props> = ({
             <span>CSV</span>
           </button>
 
-          {/* Export PDF */}
+          {/* Export Excel / PDF */}
           <button
             type="button"
             onClick={handleExportPDF}
-            className="px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:text-rose-900 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
-            title="Download laporan dalam format PDF"
+            className="px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+            title="Download laporan dalam format Excel (.xlsx) atau PDF"
           >
-            <FileText className="w-3.5 h-3.5 text-rose-600" />
-            <span>Export PDF</span>
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Excel / PDF</span>
           </button>
 
           {/* Import Excel: Dynamically targets Warga or Pembayaran Iuran based on mode */}
@@ -2489,11 +2493,11 @@ export const PelangganView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={handleExportPDF}
-                  className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white text-xs rounded-lg transition-all border border-rose-400/50 flex items-center gap-1.5 cursor-pointer font-bold shadow-xs"
-                  title={isAllOPS ? 'Download rekap iuran gabungan ke PDF' : 'Download data matriks pembayaran ke PDF'}
+                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs rounded-lg transition-all border border-emerald-400/50 flex items-center gap-1.5 cursor-pointer font-bold shadow-xs"
+                  title={isAllOPS ? 'Download rekap iuran gabungan ke Excel (.xlsx) atau PDF' : 'Download data matriks pembayaran ke Excel (.xlsx) atau PDF'}
                 >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>{isAllOPS ? 'Export Rekap PDF' : 'Export Matriks PDF'}</span>
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>{isAllOPS ? 'Rekap Excel / PDF' : 'Matriks Excel / PDF'}</span>
                 </button>
               </div>
             </div>

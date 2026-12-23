@@ -20,6 +20,7 @@ import {
   Table as TableIcon,
   Download,
   FileText,
+  FileSpreadsheet,
   TrendingUp,
 } from 'lucide-react';
 import { OPSProfile, Pelanggan, TransaksiPengangkutan } from '../types/ops';
@@ -371,7 +372,7 @@ export const GrafikPelangganTerlayaniPublik: React.FC<Props> = ({
     );
   };
 
-  const handleExportPDF = () => {
+  const handleExportPDF = (format: 'pdf' | 'excel' = 'pdf') => {
     const headers = hasZonedRows
       ? [
           'Bulan',
@@ -412,6 +413,7 @@ export const GrafikPelangganTerlayaniPublik: React.FC<Props> = ({
       filename: `Data_Pelanggan_Terlayani_${activeOPS.kode || 'OPS'}_${selectedYear}.pdf`,
       headers,
       rows,
+      exportFormat: format,
     });
   };
 
@@ -490,7 +492,17 @@ export const GrafikPelangganTerlayaniPublik: React.FC<Props> = ({
 
           <button
             type="button"
-            onClick={handleExportPDF}
+            onClick={() => handleExportPDF('excel')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-700 whitespace-nowrap shrink-0 cursor-pointer"
+            title="Download Excel (.xlsx) rapi sesuai tampilan PDF"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Excel</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleExportPDF('pdf')}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FileText className="w-3.5 h-3.5" />

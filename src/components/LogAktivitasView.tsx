@@ -4,6 +4,7 @@ import {
   Search,
   Download,
   FileText,
+  FileSpreadsheet,
   Trash2,
   RotateCcw,
   Calendar,
@@ -27,6 +28,7 @@ import {
   OPSProfile,
 } from '../types/ops';
 import { downloadPDF } from '../utils/pdfExport';
+import { downloadStyledExcel } from '../utils/excelExport';
 import { ModalConfirm } from './modals/ModalConfirm';
 import {
   ModalExportPDFPeriode,
@@ -300,6 +302,50 @@ export const LogAktivitasView: React.FC<Props> = ({
     URL.revokeObjectURL(url);
   };
 
+  const handleExportExcel = () => {
+    const mutationCount = filteredLogs.filter(
+      l =>
+        l.aksi === 'UBAH' ||
+        l.aksi === 'HAPUS' ||
+        l.aksi === 'KUNCI' ||
+        l.aksi === 'BUKA_KUNCI' ||
+        l.aksi === 'RESET'
+    ).length;
+    const actors = new Set<string>();
+    filteredLogs.forEach(l => actors.add(l.actorId || l.actorName));
+    const rows = filteredLogs.slice(0, 500).map((l, idx) => {
+      const dt = formatDateTimeID(l.timestamp);
+      const roleLabel =
+        l.actorRole === 'system'
+          ? 'Sistem'
+          : ADMIN_ROLE_LABELS[l.actorRole] || l.actorRole;
+      return [
+        idx + 1,
+        `${dt.date}\n${dt.time}`,
+        `${l.actorName}\n(${roleLabel})`,
+        resolveOpsName(l),
+        l.modul,
+        AKSI_LABELS[l.aksi] || l.aksi,
+        l.detail ? `${l.deskripsi}\n[${l.detail}]` : l.deskripsi,
+      ];
+    });
+    downloadStyledExcel({
+      filename: `Log_Aktivitas_${activeOPS.kode}_${todayStr}.xlsx`,
+      title: 'LAPORAN LOG AKTIVITAS & AUDIT SISTEM',
+      subtitle: `Unit OPS: ${activeOPS.nama} | Menampilkan ${rows.length} catatan aktivitas terfilter`,
+      opsName: activeOPS.id === 'all' ? 'SI-OPS KONSOLIDASI WILAYAH' : activeOPS.nama,
+      orientation: 'landscape',
+      includeSignatures: false,
+      summaryItems: [
+        { label: 'Total Log Terfilter', value: `${filteredLogs.length} Catatan` },
+        { label: 'Ubah / Hapus / Kunci', value: `${mutationCount} Aksi` },
+        { label: 'Pengguna Aktif', value: `${actors.size} Akun` },
+      ],
+      headers: ['No', 'Waktu', 'Pengguna', 'Unit OPS', 'Modul', 'Aksi', 'Deskripsi Aktivitas'],
+      rows,
+    });
+  };
+
   const [isExportPDFModalOpen, setIsExportPDFModalOpen] = useState(false);
 
   const getExportLogsForPeriod = (period: ExportPDFPeriod) => {
@@ -369,6 +415,7 @@ export const LogAktivitasView: React.FC<Props> = ({
       opsName: activeOPS.id === 'all' ? 'SI-OPS KONSOLIDASI WILAYAH' : activeOPS.nama,
       orientation: 'landscape',
       includeSignatures: period.includeSignatures,
+      exportFormat: period.exportFormat,
       summaryItems: [
         { label: 'Total Log Periode', value: `${exportLogs.length} Catatan` },
         { label: 'Periode Laporan', value: period.periodLabel },
@@ -422,12 +469,23 @@ export const LogAktivitasView: React.FC<Props> = ({
           </button>
           <button
             type="button"
+            onClick={handleExportExcel}
+            disabled={filteredLogs.length === 0}
+            className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            title="Download Excel (.xlsx) rapi sesuai tampilan PDF"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>Excel</span>
+          </button>
+          <button
+            type="button"
             onClick={handleExportPDF}
             disabled={filteredLogs.length === 0}
             className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            title="Download PDF atau Excel berdasarkan periode bulan"
           >
             <FileText className="w-3.5 h-3.5" />
-            <span>PDF</span>
+            <span>PDF / Excel</span>
           </button>
           {isSuperAdmin && (
             <button

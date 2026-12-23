@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { X, FileText, Calendar, Download, PenLine } from 'lucide-react';
+import { X, FileText, FileSpreadsheet, Calendar, Download, PenLine } from 'lucide-react';
 import { MONTH_NAMES_ID, MONTH_SHORT_ID, parseYearMonthFromDate } from '../../utils/format';
+
+export type ExportFileFormat = 'pdf' | 'excel';
 
 export interface ExportPDFPeriod {
   year: number;
@@ -9,13 +11,15 @@ export interface ExportPDFPeriod {
   periodLabel: string; // e.g. "Januari – Maret 2026" or "Maret 2026"
   fileSuffix: string;  // e.g. "Jan-Mar_2026" or "Mar_2026"
   includeSignatures: boolean;
+  exportFormat: ExportFileFormat;
 }
 
 export function buildExportPDFPeriod(
   year: number,
   rawStartMonth: number,
   rawEndMonth: number,
-  includeSignatures: boolean = true
+  includeSignatures: boolean = true,
+  exportFormat: ExportFileFormat = 'pdf'
 ): ExportPDFPeriod {
   const startMonth = Math.max(1, Math.min(12, Math.round(rawStartMonth)));
   const endMonth = Math.max(startMonth, Math.min(12, Math.round(rawEndMonth)));
@@ -44,6 +48,7 @@ export function buildExportPDFPeriod(
     periodLabel,
     fileSuffix,
     includeSignatures,
+    exportFormat,
   };
 }
 
@@ -84,13 +89,14 @@ interface Props {
   defaultEndMonth?: number;
   getPreviewCount?: (period: ExportPDFPeriod) => { count: number; unitLabel: string };
   showSignatureOption?: boolean;
+  initialFormat?: ExportFileFormat;
 }
 
 export const ModalExportPDFPeriode: React.FC<Props> = ({
   isOpen,
   onClose,
   onConfirm,
-  title = 'Export Laporan PDF',
+  title = 'Export Laporan',
   subtitle,
   defaultYear,
   availableYears,
@@ -98,11 +104,13 @@ export const ModalExportPDFPeriode: React.FC<Props> = ({
   defaultEndMonth = 12,
   getPreviewCount,
   showSignatureOption = true,
+  initialFormat = 'pdf',
 }) => {
   const [year, setYear] = useState<number>(defaultYear);
   const [startMonth, setStartMonth] = useState<number>(defaultStartMonth);
   const [endMonth, setEndMonth] = useState<number>(defaultEndMonth);
   const [includeSignatures, setIncludeSignatures] = useState<boolean>(true);
+  const [exportFormat, setExportFormat] = useState<ExportFileFormat>(initialFormat);
 
   useEffect(() => {
     if (isOpen) {
@@ -112,8 +120,9 @@ export const ModalExportPDFPeriode: React.FC<Props> = ({
       setStartMonth(s);
       setEndMonth(e);
       setIncludeSignatures(true);
+      setExportFormat(initialFormat);
     }
-  }, [isOpen, defaultYear, defaultStartMonth, defaultEndMonth]);
+  }, [isOpen, defaultYear, defaultStartMonth, defaultEndMonth, initialFormat]);
 
   if (!isOpen) return null;
 
@@ -129,7 +138,17 @@ export const ModalExportPDFPeriode: React.FC<Props> = ({
     .filter(y => !Number.isNaN(y) && y > 2000)
     .sort((a, b) => b - a);
 
-  const currentPeriod = buildExportPDFPeriod(year, startMonth, endMonth, includeSignatures);
+  const currentPeriod = buildExportPDFPeriod(
+    year,
+    startMonth,
+    endMonth,
+    includeSignatures,
+    exportFormat
+  );
+  const isExcel = exportFormat === 'excel';
+  const displayTitle = isExcel
+    ? title.replace(/\bPDF\b/gi, 'Excel (.xlsx)')
+    : title;
   const preview = getPreviewCount ? getPreviewCount(currentPeriod) : null;
   const monthSpan = endMonth - startMonth + 1;
 
@@ -167,15 +186,29 @@ export const ModalExportPDFPeriode: React.FC<Props> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="px-5 py-4 bg-rose-700 text-white flex items-center justify-between">
+        <div
+          className={`px-5 py-4 text-white flex items-center justify-between transition-colors ${
+            isExcel ? 'bg-emerald-700' : 'bg-rose-700'
+          }`}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="p-2 bg-white/15 rounded-lg shrink-0">
-              <FileText className="w-4 h-4 text-rose-100" />
+              {isExcel ? (
+                <FileSpreadsheet className="w-4 h-4 text-emerald-100" />
+              ) : (
+                <FileText className="w-4 h-4 text-rose-100" />
+              )}
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold leading-tight truncate">{title}</h3>
+              <h3 className="text-sm font-bold leading-tight truncate">{displayTitle}</h3>
               {subtitle && (
-                <p className="text-[11px] text-rose-100/90 truncate mt-0.5">{subtitle}</p>
+                <p
+                  className={`text-[11px] truncate mt-0.5 ${
+                    isExcel ? 'text-emerald-100/90' : 'text-rose-100/90'
+                  }`}
+                >
+                  {subtitle}
+                </p>
               )}
             </div>
           </div>
@@ -190,6 +223,39 @@ export const ModalExportPDFPeriode: React.FC<Props> = ({
 
         {/* Form Body */}
         <form onSubmit={handleConfirm} className="p-5 space-y-4">
+          {/* Format File Selector */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+              Format File Export
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setExportFormat('pdf')}
+                className={`px-3 py-2 text-xs font-semibold rounded-lg border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  !isExcel
+                    ? 'bg-rose-600 text-white border-rose-700 shadow-2xs'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>PDF (.pdf)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setExportFormat('excel')}
+                className={`px-3 py-2 text-xs font-semibold rounded-lg border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  isExcel
+                    ? 'bg-emerald-600 text-white border-emerald-700 shadow-2xs'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Excel (.xlsx)</span>
+              </button>
+            </div>
+          </div>
+
           {/* Year selector */}
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
@@ -348,10 +414,14 @@ export const ModalExportPDFPeriode: React.FC<Props> = ({
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+              className={`px-4 py-2 text-xs font-semibold text-white rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer ${
+                isExcel
+                  ? 'bg-emerald-600 hover:bg-emerald-700'
+                  : 'bg-rose-600 hover:bg-rose-700'
+              }`}
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Export PDF</span>
+              <span>{isExcel ? 'Export Excel (.xlsx)' : 'Export PDF'}</span>
             </button>
           </div>
         </form>

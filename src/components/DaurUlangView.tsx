@@ -35,8 +35,8 @@ import {
   BarChart,
 } from 'recharts';
 import * as XLSX from 'xlsx';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { downloadPDF } from '../utils/pdfExport';
+import { downloadStyledExcel } from '../utils/excelExport';
 
 import {
   JenisDaurUlangItem,
@@ -320,43 +320,101 @@ export const DaurUlangView: React.FC<Props> = ({
 
   // Export Handlers
   const handleExportExcel = () => {
-    const rows = filteredTransaksi.map((t, idx) => ({
-      No: idx + 1,
-      Tanggal: t.tanggal,
-      Tipe: t.tipe === 'masuk' ? 'Timbang Masuk' : 'Jual / Keluar',
-      'Jenis Sampah': t.namaJenis,
-      Kategori: t.kategori,
-      'Berat (Kg)': t.beratKg,
-      Sumber: t.sumber || '-',
-      'Jenis Pengeluaran': t.jenisPengeluaran || '-',
-      'Pembeli / Pengepul': t.pembeli || '-',
-      'Harga / Kg (Rp)': t.hargaPerKg || 0,
-      'Total Nilai (Rp)': t.totalNilai || 0,
-      'Tujuan Kas': t.tujuanKas || '-',
-      Keterangan: t.keterangan || '-',
-    }));
+    const totalMasuk = filteredTransaksi
+      .filter(t => t.tipe === 'masuk')
+      .reduce((s, t) => s + (t.beratKg || 0), 0);
+    const totalKeluar = filteredTransaksi
+      .filter(t => t.tipe === 'keluar')
+      .reduce((s, t) => s + (t.beratKg || 0), 0);
+    const totalNilaiJual = filteredTransaksi
+      .filter(t => t.tipe === 'keluar')
+      .reduce((s, t) => s + (t.totalNilai || 0), 0);
 
-    const ws = XLSX.utils.json_to_sheet(rows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Riwayat Daur Ulang');
+    const headers = [
+      'No',
+      'Tanggal',
+      'Tipe',
+      'Jenis Sampah',
+      'Kategori',
+      'Berat (Kg)',
+      'Sumber / Pembeli',
+      'Harga / Kg (Rp)',
+      'Total Nilai (Rp)',
+      'Keterangan',
+    ];
+    const rows = filteredTransaksi.map((t, idx) => [
+      idx + 1,
+      t.tanggal,
+      t.tipe === 'masuk' ? 'Timbang Masuk' : 'Jual / Keluar',
+      t.namaJenis,
+      t.kategori,
+      `${formatNumberID(t.beratKg, 1)} kg`,
+      t.tipe === 'keluar' ? t.pembeli || '-' : t.sumber || '-',
+      t.hargaPerKg ? formatRupiah(t.hargaPerKg, false) : '-',
+      t.totalNilai ? formatRupiah(t.totalNilai, false) : '-',
+      t.keterangan || '-',
+    ]);
 
-    // Also append stock sheet
-    const stokRows = activeJenisList.map(j => ({
-      'Nama Jenis': j.nama,
-      Kategori: j.kategori,
-      'Stok Siap Jual (Kg)': stokMap[j.id] || 0,
-      'Harga Acuan / Kg (Rp)': j.hargaAcuanKg,
-      'Estimasi Nilai (Rp)': (stokMap[j.id] || 0) * j.hargaAcuanKg,
-      'Ambang Jual (Kg)': j.ambangJualKg,
-      'Status Layak Jual':
-        j.ambangJualKg > 0 && (stokMap[j.id] || 0) >= j.ambangJualKg
-          ? 'LAYAK JUAL'
-          : 'BELUM LAYAK',
-    }));
-    const wsStok = XLSX.utils.json_to_sheet(stokRows);
-    XLSX.utils.book_append_sheet(wb, wsStok, 'Stok Siap Jual');
+    const stokRows = activeJenisList.map((j, idx) => {
+      const stok = stokMap[j.id] || 0;
+      return [
+        idx + 1,
+        j.nama,
+        j.kategori,
+        `${formatNumberID(stok, 1)} kg`,
+        formatRupiah(j.hargaAcuanKg, false),
+        formatRupiah(stok * j.hargaAcuanKg, false),
+        `${formatNumberID(j.ambangJualKg, 1)} kg`,
+        j.ambangJualKg > 0 && stok >= j.ambangJualKg ? 'LAYAK JUAL' : 'BELUM LAYAK',
+      ];
+    });
 
-    XLSX.writeFile(wb, `Laporan_Sampah_Daur_Ulang_${selectedYear}.xlsx`);
+    downloadStyledExcel({
+      filename: `Laporan_Sampah_Daur_Ulang_${selectedYear}.xlsx`,
+      title: `LAPORAN SAMPAH DAUR ULANG SIAP JUAL TAHUN ${selectedYear}`,
+      subtitle: `Unit OPS: ${activeOPS?.nama || 'Semua OPS'} | Riwayat Transaksi & Stok Material`,
+      opsName: activeOPS?.nama || 'SISTEM INFORMASI - ORGANISASI PENGELOLA SAMPAH (OPS)',
+      orientation: 'landscape',
+      includeSignatures: false,
+      summaryItems: [
+        { label: 'Total Timbang Masuk', value: `${formatNumberID(totalMasuk, 1)} Kg` },
+        { label: 'Total Terjual / Keluar', value: `${formatNumberID(totalKeluar, 1)} Kg` },
+        { label: 'Stok Aktif Siap Jual', value: `${formatNumberID(totalStokKg, 1)} Kg` },
+        { label: 'Total Nilai Penjualan', value: formatRupiah(totalNilaiJual, false) },
+      ],
+      headers,
+      rows,
+      footRows: [
+        [
+          '',
+          'TOTAL',
+          `${filteredTransaksi.length} Trx`,
+          '-',
+          '-',
+          `${formatNumberID(totalMasuk + totalKeluar, 1)} kg`,
+          '-',
+          '-',
+          formatRupiah(totalNilaiJual, false),
+          '-',
+        ],
+      ],
+      extraTables: [
+        {
+          title: 'REKAP STOK MATERIAL DAUR ULANG SIAP JUAL',
+          headers: [
+            'No',
+            'Nama Jenis',
+            'Kategori',
+            'Stok (Kg)',
+            'Harga Acuan / Kg',
+            'Estimasi Nilai',
+            'Ambang Jual',
+            'Status',
+          ],
+          rows: stokRows,
+        },
+      ],
+    });
     setExportOpen(false);
   };
 
@@ -402,16 +460,9 @@ export const DaurUlangView: React.FC<Props> = ({
     const totalKeluarPeriod = exportTrx
       .filter(t => t.tipe === 'keluar')
       .reduce((s, t) => s + (t.beratKg || 0), 0);
-
-    const doc = new jsPDF({ orientation: 'landscape' });
-    doc.setFontSize(14);
-    doc.text(`LAPORAN SAMPAH DAUR ULANG SIAP JUAL (${period.periodLabel.toUpperCase()})`, 14, 15);
-    doc.setFontSize(9);
-    doc.text(
-      `Periode: ${period.periodLabel} | Masuk: ${formatNumberID(totalMasukPeriod, 1)} kg | Keluar: ${formatNumberID(totalKeluarPeriod, 1)} kg | Stok Aktif: ${formatNumberID(totalStokKg, 1)} kg`,
-      14,
-      22
-    );
+    const totalNilaiPeriod = exportTrx
+      .filter(t => t.tipe === 'keluar')
+      .reduce((s, t) => s + (t.totalNilai || 0), 0);
 
     const bodyData = exportTrx.map((t, idx) => [
       idx + 1,
@@ -424,16 +475,35 @@ export const DaurUlangView: React.FC<Props> = ({
       t.totalNilai ? formatRupiah(t.totalNilai, false) : '-',
     ]);
 
-    autoTable(doc, {
-      startY: 28,
-      head: [['No', 'Tanggal', 'Tipe', 'Jenis', 'Kategori', 'Berat', 'Pihak/Sumber', 'Nilai (Rp)']],
-      body: bodyData,
-      theme: 'grid',
-      styles: { fontSize: 8 },
-      headStyles: { fillColor: [13, 72, 72] },
+    downloadPDF({
+      filename: `Laporan_Daur_Ulang_${period.fileSuffix}.pdf`,
+      title: `LAPORAN SAMPAH DAUR ULANG SIAP JUAL (${period.periodLabel.toUpperCase()})`,
+      subtitle: `Unit OPS: ${activeOPS?.nama || 'Semua OPS'} | Periode: ${period.periodLabel}`,
+      opsName: activeOPS?.nama || 'SISTEM INFORMASI - ORGANISASI PENGELOLA SAMPAH (OPS)',
+      orientation: 'landscape',
+      includeSignatures: period.includeSignatures,
+      exportFormat: period.exportFormat,
+      summaryItems: [
+        { label: 'Total Timbang Masuk', value: `${formatNumberID(totalMasukPeriod, 1)} Kg` },
+        { label: 'Total Terjual / Keluar', value: `${formatNumberID(totalKeluarPeriod, 1)} Kg` },
+        { label: 'Stok Aktif Siap Jual', value: `${formatNumberID(totalStokKg, 1)} Kg` },
+        { label: 'Total Nilai Penjualan', value: formatRupiah(totalNilaiPeriod, false) },
+      ],
+      headers: ['No', 'Tanggal', 'Tipe', 'Jenis', 'Kategori', 'Berat', 'Pihak/Sumber', 'Nilai (Rp)'],
+      rows: bodyData,
+      footRows: [
+        [
+          '',
+          'TOTAL PERIODE',
+          `${exportTrx.length} Trx`,
+          '-',
+          '-',
+          `${formatNumberID(totalMasukPeriod + totalKeluarPeriod, 1)} kg`,
+          '-',
+          formatRupiah(totalNilaiPeriod, false),
+        ],
+      ],
     });
-
-    doc.save(`Laporan_Daur_Ulang_${period.fileSuffix}.pdf`);
   };
 
   return (
@@ -1331,12 +1401,12 @@ export const DaurUlangView: React.FC<Props> = ({
         isOpen={isExportPDFModalOpen}
         onClose={() => setIsExportPDFModalOpen(false)}
         onConfirm={executeExportPDF}
-        title="Export PDF Sampah Daur Ulang"
+        title="Export Laporan Sampah Daur Ulang"
         subtitle={activeOPS?.nama || 'Semua OPS'}
         defaultYear={selectedYear}
         defaultStartMonth={1}
         defaultEndMonth={12}
-        showSignatureOption={false}
+        showSignatureOption={true}
         getPreviewCount={period => ({
           count: getExportDaurUlangForPeriod(period).length,
           unitLabel: 'transaksi',

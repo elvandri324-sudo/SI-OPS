@@ -492,6 +492,7 @@ export const CetakLaporanView: React.FC<Props> = ({
         opsName: activeOPS.nama,
         orientation: 'portrait',
         includeSignatures: period.includeSignatures,
+        exportFormat: period.exportFormat,
         summaryItems: [
           { label: 'Pelanggan Aktif', value: `${activePelanggan.length} KK` },
           {
@@ -610,6 +611,7 @@ export const CetakLaporanView: React.FC<Props> = ({
         opsName: activeOPS.nama,
         orientation: 'portrait',
         includeSignatures: period.includeSignatures,
+        exportFormat: period.exportFormat,
         headers,
         rows,
         inactiveRowHighlight: {
@@ -789,20 +791,21 @@ export const CetakLaporanView: React.FC<Props> = ({
           <button
             type="button"
             onClick={handleExportCSV}
-            className="px-3 py-1.5 text-xs font-bold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer"
-            title="Download Format CSV / Excel"
+            className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer"
+            title="Download Format CSV"
           >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
-            <span>Excel / CSV</span>
+            <Download className="w-3.5 h-3.5 text-slate-600" />
+            <span>CSV</span>
           </button>
 
           <button
             type="button"
             onClick={handleExportPDF}
-            className="px-4 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm transition-colors flex items-center gap-2 cursor-pointer"
+            className="px-4 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm transition-colors flex items-center gap-2 cursor-pointer"
+            title="Download Laporan Format Excel (.xlsx) atau PDF"
           >
-            <Download className="w-4 h-4 text-rose-100" />
-            <span>Download PDF</span>
+            <FileSpreadsheet className="w-4 h-4 text-emerald-100" />
+            <span>Excel / PDF</span>
           </button>
 
           <button

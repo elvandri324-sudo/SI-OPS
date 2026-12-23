@@ -272,6 +272,7 @@ export const CleanUpPantaiView: React.FC<Props> = ({
       opsName: 'Program Konservasi Pesisir & Laut',
       orientation: 'landscape',
       includeSignatures: period.includeSignatures,
+      exportFormat: period.exportFormat,
       summaryItems: [
         { label: 'Total Aksi Kegiatan', value: `${expTotalKegiatan} Kegiatan` },
         { label: 'Total Relawan Terlibat', value: `${formatNumberID(expTotalRelawan, 0)} Orang` },
@@ -321,10 +322,11 @@ export const CleanUpPantaiView: React.FC<Props> = ({
           <button
             type="button"
             onClick={handleExportPDF}
-            className="px-3.5 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white font-bold text-xs border border-rose-400/40 flex items-center gap-2 transition-all cursor-pointer shadow-md"
+            className="px-3.5 py-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold text-xs border border-emerald-400/40 flex items-center gap-2 transition-all cursor-pointer shadow-md"
+            title="Download laporan dalam format Excel (.xlsx) atau PDF"
           >
-            <FileText className="w-4 h-4 text-rose-100" />
-            <span>Export PDF</span>
+            <FileText className="w-4 h-4 text-emerald-100" />
+            <span>Excel / PDF</span>
           </button>
           {!isReadOnly && (
             <button

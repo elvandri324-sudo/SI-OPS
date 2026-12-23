@@ -23,6 +23,7 @@ import {
   TrendingUp,
   Download,
   FileText,
+  FileSpreadsheet,
   BarChart3,
   AreaChart as AreaChartIcon,
   LineChart as LineChartIcon,
@@ -255,8 +256,8 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
     downloadCSV(`Tren_Pertumbuhan_Pelanggan_${activeOPS.kode}_${selectedYear}.csv`, headers, rows);
   };
 
-  // Export PDF
-  const handleExportPDF = () => {
+  // Export PDF / Excel
+  const handleExportPDF = (format: 'pdf' | 'excel' = 'pdf') => {
     const headers = [
       'No',
       'Bulan',
@@ -359,6 +360,7 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
       subtitle: `Organisasi: ${activeOPS.nama} | Tahun: ${selectedYear}`,
       opsName: activeOPS.nama,
       orientation: isAllOPS ? 'landscape' : 'portrait',
+      exportFormat: format,
       summaryItems: [
         { label: 'Total Terdaftar', value: `${totalWarga} KK` },
         { label: 'Pelanggan Aktif', value: `${totalAktif} KK` },
@@ -571,7 +573,17 @@ export const GrafikTrenPelanggan: React.FC<Props> = ({
 
           <button
             type="button"
-            onClick={handleExportPDF}
+            onClick={() => handleExportPDF('excel')}
+            className="px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg border border-emerald-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+            title="Download Excel (.xlsx)"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Excel</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleExportPDF('pdf')}
             className="px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200 flex items-center gap-1.5 transition-colors cursor-pointer"
             title="Download PDF"
           >

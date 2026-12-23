@@ -24,6 +24,7 @@ import {
   Users,
   Download,
   FileText,
+  FileSpreadsheet,
   Calendar,
   BarChart3,
   PieChart as PieChartIcon,
@@ -184,8 +185,8 @@ export const GrafikCleanUpPantai: React.FC<Props> = ({
     );
   };
 
-  // Export PDF
-  const handleExportPDF = () => {
+  // Export PDF / Excel
+  const handleExportPDF = (format: 'pdf' | 'excel' = 'pdf') => {
     const periodLabel = filterYear === 'all' ? 'Semua Tahun' : `Tahun ${filterYear}`;
     const headers = [
       'No',
@@ -234,6 +235,7 @@ export const GrafikCleanUpPantai: React.FC<Props> = ({
       subtitle: `Data Mandiri Non-OPS | Periode: ${periodLabel}`,
       opsName: 'Program Konservasi Pesisir & Laut',
       orientation: 'landscape',
+      exportFormat: format,
       summaryItems: [
         { label: 'Total Aksi Kegiatan', value: `${totalKegiatan} Kegiatan` },
         { label: 'Total Relawan', value: `${formatNumberID(totalRelawan, 0)} Orang` },
@@ -330,10 +332,21 @@ export const GrafikCleanUpPantai: React.FC<Props> = ({
             <span className="hidden sm:inline">CSV</span>
           </button>
 
+          {/* Export Excel */}
+          <button
+            type="button"
+            onClick={() => handleExportPDF('excel')}
+            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg border border-emerald-400/50 flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+            title="Download data clean-up ke file Excel (.xlsx)"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Excel</span>
+          </button>
+
           {/* Export PDF */}
           <button
             type="button"
-            onClick={handleExportPDF}
+            onClick={() => handleExportPDF('pdf')}
             className="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-lg border border-rose-400/50 flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
             title="Download data clean-up ke file PDF"
           >

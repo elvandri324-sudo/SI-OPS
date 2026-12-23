@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { downloadStyledExcel } from './excelExport';
 
 export interface PDFSummaryItem {
   label: string;
@@ -60,6 +61,7 @@ export interface ExportPDFOptions {
   villageName?: string;
   signatures?: PDFSignatureItem[];
   includeSignatures?: boolean;
+  exportFormat?: 'pdf' | 'excel';
 }
 
 export function extractVillageName(opsName?: string): string {
@@ -115,6 +117,11 @@ export function measurePDFTextWidth(
 }
 
 export function downloadPDF(options: ExportPDFOptions): void {
+  if (options.exportFormat === 'excel') {
+    downloadStyledExcel(options);
+    return;
+  }
+
   const {
     filename,
     title,

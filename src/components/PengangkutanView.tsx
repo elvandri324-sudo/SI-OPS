@@ -766,6 +766,7 @@ export const PengangkutanView: React.FC<Props> = ({
         opsName: activeOPS.nama,
         orientation: 'landscape',
         includeSignatures: period.includeSignatures,
+        exportFormat: period.exportFormat,
         summaryItems: [
           { label: 'Total Frekuensi Angkut', value: `${exportList.length} Ritase` },
           { label: 'Total Karung Terangkut', value: `${formatNumberID(expKarungSemua, 0)} Karung` },
@@ -858,6 +859,7 @@ export const PengangkutanView: React.FC<Props> = ({
         opsName: activeOPS.nama,
         orientation: 'landscape',
         includeSignatures: period.includeSignatures,
+        exportFormat: period.exportFormat,
         summaryItems: [
           { label: 'Total Frekuensi Angkut', value: `${exportList.length} Ritase` },
           { label: 'Total Sampah Organik', value: `${formatNumberID(expBeratOrganik, 1)} Kg` },
@@ -1029,14 +1031,15 @@ export const PengangkutanView: React.FC<Props> = ({
             <span>Export CSV</span>
           </button>
 
-          {/* Export PDF */}
+          {/* Export Excel / PDF */}
           <button
             type="button"
             onClick={handleExportPDF}
-            className="px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+            title="Export laporan dalam format Excel (.xlsx) atau PDF"
           >
-            <FileText className="w-3.5 h-3.5 text-rose-600" />
-            <span>Export PDF</span>
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Excel / PDF</span>
           </button>
 
           {/* Add Rit Button */}

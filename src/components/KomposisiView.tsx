@@ -16,6 +16,7 @@ import {
   PieChart as PieChartIcon,
   Download,
   FileText,
+  FileSpreadsheet,
   Sliders,
   Sparkles,
   Info,
@@ -503,6 +504,7 @@ export const KomposisiView: React.FC<Props> = ({
       opsName: activeOPS.nama,
       orientation: 'landscape',
       includeSignatures: period.includeSignatures,
+      exportFormat: period.exportFormat,
       summaryItems: [
         { label: 'Total Sampah Terangkut', value: `${formatNumberID(periodSampah, 1)} Kg (${formatNumberID(periodSampah / 1000, 2)} Ton)` },
         { label: 'Total Organik', value: `${formatNumberID(periodOrganik, 1)} Kg` },
@@ -633,11 +635,11 @@ export const KomposisiView: React.FC<Props> = ({
           <button
             type="button"
             onClick={handleExportPDF}
-            className="px-3 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer"
-            title="Download Laporan PDF Komposisi & Plastik"
+            className="px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer"
+            title="Download Laporan Excel (.xlsx) atau PDF Komposisi & Plastik"
           >
-            <FileText className="w-3.5 h-3.5 text-rose-100" />
-            <span>PDF</span>
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-100" />
+            <span>Excel / PDF</span>
           </button>
         </div>
       </div>

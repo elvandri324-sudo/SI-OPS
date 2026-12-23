@@ -21,6 +21,7 @@ import {
   Building2,
   Download,
   FileText,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { OPSProfile, Pelanggan, PembayaranIuran } from '../types/ops';
 import {
@@ -218,7 +219,7 @@ export const GrafikTingkatPembayaranPublik: React.FC<Props> = ({
     downloadCSV(`Tingkat_Pembayaran_${activeOPS.kode}_${selectedYear}.csv`, headers, rows);
   };
 
-  const handleExportPDF = () => {
+  const handleExportPDF = (format: 'pdf' | 'excel' = 'pdf') => {
     const headers = [
       'No',
       'Bulan',
@@ -246,6 +247,7 @@ export const GrafikTingkatPembayaranPublik: React.FC<Props> = ({
       subtitle: `Unit: ${activeOPS.nama} | Data Non-Finansial (Tanpa Status Keuangan)`,
       opsName: activeOPS.nama,
       orientation: 'portrait',
+      exportFormat: format,
       summaryItems: [
         { label: 'Tingkat Pembayaran Rata-rata', value: `${summary.avgBayarPct}%` },
         { label: 'Pelunasan Penuh Rata-rata', value: `${summary.avgLunasPct}%` },
@@ -337,7 +339,17 @@ export const GrafikTingkatPembayaranPublik: React.FC<Props> = ({
 
           <button
             type="button"
-            onClick={handleExportPDF}
+            onClick={() => handleExportPDF('excel')}
+            className="px-2.5 py-1.5 text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 rounded-lg flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            title="Unduh laporan tingkat pembayaran (Excel .xlsx)"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Excel</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleExportPDF('pdf')}
             className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 text-rose-700 hover:bg-rose-50 rounded-lg flex items-center gap-1.5 cursor-pointer shadow-2xs"
             title="Cetak laporan tingkat pembayaran (PDF)"
           >

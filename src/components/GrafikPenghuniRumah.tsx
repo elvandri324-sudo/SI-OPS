@@ -24,6 +24,7 @@ import {
   BarChart3,
   Download,
   FileText,
+  FileSpreadsheet,
   MapPin,
   Sparkles,
   Info,
@@ -215,8 +216,8 @@ export const GrafikPenghuniRumah: React.FC<Props> = ({
     downloadCSV(`Data_Penghuni_Rumah_${activeOPS.kode}_${selectedYear}.csv`, headers, rows);
   };
 
-  // Export PDF Data Penghuni Rumah
-  const handleExportPDF = () => {
+  // Export PDF / Excel Data Penghuni Rumah
+  const handleExportPDF = (format: 'pdf' | 'excel' = 'pdf') => {
     const headers = publicMode
       ? ['No', 'Wilayah / RT / Sektor', 'Total Pelanggan', 'Aktif', 'Rumah Tangga', 'Total Jiwa']
       : ['No', 'Nama Pelanggan / Rumah', 'Penghuni (Jiwa)', 'Kategori', 'RT / Wilayah', 'Status'];
@@ -244,6 +245,7 @@ export const GrafikPenghuniRumah: React.FC<Props> = ({
       subtitle: `Organisasi: ${activeOPS.nama} | Basis Data: Rumah Tangga & Jiwa`,
       opsName: activeOPS.nama,
       orientation: 'portrait',
+      exportFormat: format,
       summaryItems: [
         { label: 'Total Rumah / KK', value: `${totalRumah} Rumah` },
         { label: 'Total Jiwa Penghuni', value: `${totalJiwa} Jiwa` },
@@ -342,7 +344,16 @@ export const GrafikPenghuniRumah: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                onClick={handleExportPDF}
+                onClick={() => handleExportPDF('excel')}
+                className="px-2.5 py-1.5 text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 rounded-lg flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                title="Unduh ringkasan Excel (.xlsx)"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Excel</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExportPDF('pdf')}
                 className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-200 text-rose-700 hover:bg-rose-50 rounded-lg flex items-center gap-1.5 cursor-pointer shadow-2xs"
                 title="Cetak ringkasan PDF"
               >
