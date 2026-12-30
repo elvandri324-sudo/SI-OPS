@@ -21,6 +21,7 @@ import {
   hitungBulanTargetPelangganSetahun,
   comparePelangganByRT,
   getPengangkutanWeightsKg,
+  calcCombinedAvgServed,
 } from '../utils/format';
 import { downloadPDF, extractVillageName } from '../utils/pdfExport';
 import {
@@ -42,6 +43,7 @@ import {
 
 interface Props {
   activeOPS: OPSProfile;
+  opsList?: OPSProfile[];
   pelangganList: Pelanggan[];
   pengangkutanList: TransaksiPengangkutan[];
   kasList: TransaksiKas[];
@@ -52,6 +54,7 @@ interface Props {
 
 export const CetakLaporanView: React.FC<Props> = ({
   activeOPS,
+  opsList = [],
   pelangganList,
   pengangkutanList,
   kasList,
@@ -105,25 +108,8 @@ export const CetakLaporanView: React.FC<Props> = ({
 
   // Operational metrics for the period
   const totalRit = periodHauls.length;
-  const totalServed = periodHauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0);
-
-  const isRhun =
-    String(activeOPS.id || '') === 'ops-pulau-rhun' ||
-    String(activeOPS.nama || '').toLowerCase().includes('rhun') ||
-    String(activeOPS.kode || '').toUpperCase().includes('PR') ||
-    String(activeOPS.wilayah || '').toLowerCase().includes('rhun');
-
-  const z1Hauls = periodHauls.filter(it => it.zona === 'Zona 1');
-  const z2Hauls = periodHauls.filter(it => it.zona === 'Zona 2');
-  const z3Hauls = periodHauls.filter(it => it.zona === 'Zona 3');
-  const avgZ1 = z1Hauls.length > 0 ? z1Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z1Hauls.length : 0;
-  const avgZ2 = z2Hauls.length > 0 ? z2Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z2Hauls.length : 0;
-  const avgZ3 = z3Hauls.length > 0 ? z3Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z3Hauls.length : 0;
-  const hasZonedHauls = z1Hauls.length > 0 || z2Hauls.length > 0 || z3Hauls.length > 0;
-
-  const avgServed = (isRhun && hasZonedHauls)
-    ? Math.round(avgZ1 + avgZ2 + avgZ3)
-    : (totalRit > 0 ? Math.round(totalServed / totalRit) : 0);
+  const avgServedResult = calcCombinedAvgServed(periodHauls, opsList, activeOPS);
+  const avgServed = avgServedResult.avgServed;
 
   const totalVolOrg = periodHauls.reduce((s, it) => s + (Number(it.volumeOrganikM3) || 0), 0);
   const totalBeratOrg = periodHauls.reduce((s, it) => s + getPengangkutanWeightsKg(it).organikKg, 0);
@@ -866,11 +852,15 @@ export const CetakLaporanView: React.FC<Props> = ({
                 <div>
                   <span className="text-slate-500 font-sans block text-[10px]">Rata² Terlayani / Rit:</span>
                   <strong>{avgServed} KK / Pengangkutan</strong>
-                  {isRhun && hasZonedHauls && (
+                  {avgServedResult.isMultiOps ? (
                     <span className="block text-[9px] text-slate-500 font-sans mt-0.5">
-                      (Rata² Z1: {Math.round(avgZ1)} + Z2: {Math.round(avgZ2)} + Z3: {Math.round(avgZ3)})
+                      ({avgServedResult.perOps.map(r => `${r.opsName.replace(/^OPS\s+(Negeri\s+)?/i, '')}: ${r.avgServed}`).join(' + ')})
                     </span>
-                  )}
+                  ) : avgServedResult.hasZonedData ? (
+                    <span className="block text-[9px] text-slate-500 font-sans mt-0.5">
+                      (Rata² Z1: {Math.round(avgServedResult.avgZ1)} + Z2: {Math.round(avgServedResult.avgZ2)} + Z3: {Math.round(avgServedResult.avgZ3)})
+                    </span>
+                  ) : null}
                 </div>
               </div>
             </div>

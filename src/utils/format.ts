@@ -797,4 +797,189 @@ export function getPengangkutanWeightsKg(item: {
   };
 }
 
+export interface OpsIdentifierLike {
+  id?: string;
+  nama?: string;
+  kode?: string;
+  wilayah?: string;
+}
+
+export function isRhunOPSIdentifier(ops?: OpsIdentifierLike | null): boolean {
+  if (!ops) return false;
+  return (
+    String(ops.id || '') === 'ops-pulau-rhun' ||
+    String(ops.nama || '').toLowerCase().includes('rhun') ||
+    String(ops.kode || '').toUpperCase().includes('PR') ||
+    String(ops.wilayah || '').toLowerCase().includes('rhun')
+  );
+}
+
+/**
+ * Menghitung rata-rata pelanggan terlayani (KK) untuk satu OPS:
+ * - Khusus Pulau Rhun dengan data berzona: Rata² Zona 1 + Rata² Zona 2 + Rata² Zona 3
+ * - OPS lainnya: rata-rata pelangganTerlayani per rit
+ */
+export function calcSingleOpsAvgServed(
+  hauls: Array<{ pelangganTerlayani?: number; zona?: string; opsId?: string }>,
+  ops?: OpsIdentifierLike | null
+): {
+  avgServed: number;
+  avgZ1: number;
+  avgZ2: number;
+  avgZ3: number;
+  hasZonedData: boolean;
+} {
+  if (!hauls || hauls.length === 0) {
+    return { avgServed: 0, avgZ1: 0, avgZ2: 0, avgZ3: 0, hasZonedData: false };
+  }
+
+  const z1 = hauls.filter(it => it.zona === 'Zona 1');
+  const z2 = hauls.filter(it => it.zona === 'Zona 2');
+  const z3 = hauls.filter(it => it.zona === 'Zona 3');
+  const hasZonedData = z1.length > 0 || z2.length > 0 || z3.length > 0;
+
+  if (isRhunOPSIdentifier(ops) && hasZonedData) {
+    const avgZ1 =
+      z1.length > 0
+        ? z1.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z1.length
+        : 0;
+    const avgZ2 =
+      z2.length > 0
+        ? z2.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z2.length
+        : 0;
+    const avgZ3 =
+      z3.length > 0
+        ? z3.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z3.length
+        : 0;
+    return {
+      avgServed: Math.round(avgZ1 + avgZ2 + avgZ3),
+      avgZ1,
+      avgZ2,
+      avgZ3,
+      hasZonedData: true,
+    };
+  }
+
+  const totalServed = hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0);
+  return {
+    avgServed: Math.round(totalServed / hauls.length),
+    avgZ1: 0,
+    avgZ2: 0,
+    avgZ3: 0,
+    hasZonedData: false,
+  };
+}
+
+/**
+ * Menghitung rata-rata pelanggan terlayani (KK) gabungan beberapa OPS:
+ * Menjumlahkan rata-rata per masing-masing OPS (mis. Mahu + Ouw + Tanah Rata + Pulau Rhun),
+ * BUKAN merata-ratakan seluruh rit dari beberapa OPS sekaligus.
+ */
+export function calcCombinedAvgServed(
+  hauls: Array<{ pelangganTerlayani?: number; zona?: string; opsId?: string }>,
+  opsList?: OpsIdentifierLike[],
+  activeOPS?: OpsIdentifierLike | null
+): {
+  avgServed: number;
+  isMultiOps: boolean;
+  perOps: Array<{ opsId: string; opsName: string; avgServed: number; ritCount: number }>;
+  avgZ1: number;
+  avgZ2: number;
+  avgZ3: number;
+  hasZonedData: boolean;
+} {
+  if (!hauls || hauls.length === 0) {
+    return {
+      avgServed: 0,
+      isMultiOps: false,
+      perOps: [],
+      avgZ1: 0,
+      avgZ2: 0,
+      avgZ3: 0,
+      hasZonedData: false,
+    };
+  }
+
+  const safeOpsList = (opsList || []).filter(o => o && o.id && o.id !== 'all');
+  const isAllMode = !activeOPS || activeOPS.id === 'all';
+
+  if (!isAllMode) {
+    const single = calcSingleOpsAvgServed(hauls, activeOPS);
+    return {
+      ...single,
+      isMultiOps: false,
+      perOps: [
+        {
+          opsId: String(activeOPS.id || ''),
+          opsName: String(activeOPS.nama || activeOPS.kode || activeOPS.id || 'OPS'),
+          avgServed: single.avgServed,
+          ritCount: hauls.length,
+        },
+      ],
+    };
+  }
+
+  // Group hauls by opsId
+  const groups = new Map<string, Array<{ pelangganTerlayani?: number; zona?: string; opsId?: string }>>();
+  hauls.forEach(it => {
+    const key = String(it.opsId || '').trim() || '__unknown__';
+    const arr = groups.get(key);
+    if (arr) arr.push(it);
+    else groups.set(key, [it]);
+  });
+
+  if (groups.size <= 1) {
+    const onlyOpsId = Array.from(groups.keys())[0];
+    const matchedOps =
+      safeOpsList.find(o => o.id === onlyOpsId) ||
+      (onlyOpsId.toLowerCase().includes('rhun') ? { id: onlyOpsId, nama: 'Pulau Rhun' } : undefined);
+    const single = calcSingleOpsAvgServed(hauls, matchedOps);
+    return {
+      ...single,
+      isMultiOps: false,
+      perOps: [
+        {
+          opsId: onlyOpsId,
+          opsName: String(matchedOps?.nama || matchedOps?.kode || onlyOpsId || 'OPS'),
+          avgServed: single.avgServed,
+          ritCount: hauls.length,
+        },
+      ],
+    };
+  }
+
+  // Order groups according to safeOpsList first, then any remaining opsIds
+  const orderedIds: string[] = [];
+  safeOpsList.forEach(o => {
+    if (o.id && groups.has(o.id)) orderedIds.push(o.id);
+  });
+  groups.forEach((_, key) => {
+    if (!orderedIds.includes(key)) orderedIds.push(key);
+  });
+
+  const perOps = orderedIds.map(opsId => {
+    const groupHauls = groups.get(opsId) || [];
+    const matchedOps =
+      safeOpsList.find(o => o.id === opsId) ||
+      (opsId.toLowerCase().includes('rhun') ? { id: opsId, nama: 'Pulau Rhun' } : undefined);
+    const res = calcSingleOpsAvgServed(groupHauls, matchedOps);
+    return {
+      opsId,
+      opsName: String(matchedOps?.nama || matchedOps?.kode || opsId || 'OPS'),
+      avgServed: res.avgServed,
+      ritCount: groupHauls.length,
+    };
+  });
+
+  return {
+    avgServed: perOps.reduce((s, r) => s + r.avgServed, 0),
+    isMultiOps: true,
+    perOps,
+    avgZ1: 0,
+    avgZ2: 0,
+    avgZ3: 0,
+    hasZonedData: false,
+  };
+}
+
 

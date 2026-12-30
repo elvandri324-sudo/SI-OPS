@@ -1632,6 +1632,7 @@ export default function App() {
           {activeTab === 'komposisi' && (
             <KomposisiView
               activeOPS={activeOPS}
+              opsList={opsList}
               pelangganList={pelangganList}
               pengangkutanList={pengangkutanList}
               komposisiConfig={komposisiConfig}
@@ -1701,6 +1702,7 @@ export default function App() {
           {activeTab === 'cetak' && (
             <CetakLaporanView
               activeOPS={activeOPS}
+              opsList={opsList}
               pelangganList={pelangganList}
               pengangkutanList={pengangkutanList}
               kasList={kasList}

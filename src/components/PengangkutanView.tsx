@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { TransaksiPengangkutan, OPSProfile } from '../types/ops';
-import { formatNumberID, downloadCSV, MONTH_NAMES_ID, getDefaultArmadaOPS, getDefaultDensitasOPS, getKarungWeights, getPengangkutanWeightsKg } from '../utils/format';
+import { formatNumberID, downloadCSV, MONTH_NAMES_ID, getDefaultArmadaOPS, getDefaultDensitasOPS, getKarungWeights, getPengangkutanWeightsKg, calcCombinedAvgServed } from '../utils/format';
 import { downloadPDF } from '../utils/pdfExport';
 import {
   Truck,
@@ -251,6 +251,17 @@ export const PengangkutanView: React.FC<Props> = ({
   const avgZ2 = z2Items.length > 0 ? z2Items.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z2Items.length : 0;
   const avgZ3 = z3Items.length > 0 ? z3Items.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z3Items.length : 0;
 
+  const effectiveOpsContext =
+    activeOPS.id !== 'all'
+      ? activeOPS
+      : filterOPS !== 'all'
+      ? opsList.find(o => o.id === filterOPS) || activeOPS
+      : activeOPS;
+  const avgServedResult = calcCombinedAvgServed(
+    filteredList,
+    opsList,
+    filterZona !== 'all' ? undefined : effectiveOpsContext
+  );
   let avgPelangganServed = 0;
   if (filterZona === 'Zona 1') {
     avgPelangganServed = Math.round(avgZ1);
@@ -258,14 +269,8 @@ export const PengangkutanView: React.FC<Props> = ({
     avgPelangganServed = Math.round(avgZ2);
   } else if (filterZona === 'Zona 3') {
     avgPelangganServed = Math.round(avgZ3);
-  } else if (isRhun || hasZonedData) {
-    if (hasZonedData) {
-      avgPelangganServed = Math.round(avgZ1 + avgZ2 + avgZ3);
-    } else {
-      avgPelangganServed = filteredList.length > 0 ? Math.round(totalPelangganServed / filteredList.length) : 0;
-    }
   } else {
-    avgPelangganServed = filteredList.length > 0 ? Math.round(totalPelangganServed / filteredList.length) : 0;
+    avgPelangganServed = avgServedResult.avgServed;
   }
 
   // Export CSV
@@ -423,6 +428,13 @@ export const PengangkutanView: React.FC<Props> = ({
     const expAvgZ2 = expZ2.length > 0 ? expZ2.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / expZ2.length : 0;
     const expAvgZ3 = expZ3.length > 0 ? expZ3.reduce((s, it) => s + (it.pelangganTerlayani || 0), 0) / expZ3.length : 0;
 
+    const exportOpsObj =
+      activeOPS.id !== 'all'
+        ? activeOPS
+        : filterOPS !== 'all'
+        ? opsList.find(o => o.id === filterOPS) || activeOPS
+        : activeOPS;
+    const expAvgResult = calcCombinedAvgServed(exportList, opsList, exportOpsObj);
     let expAvgPelanggan = 0;
     if (filterZona === 'Zona 1') {
       expAvgPelanggan = Math.round(expAvgZ1);
@@ -430,18 +442,9 @@ export const PengangkutanView: React.FC<Props> = ({
       expAvgPelanggan = Math.round(expAvgZ2);
     } else if (filterZona === 'Zona 3') {
       expAvgPelanggan = Math.round(expAvgZ3);
-    } else if ((isRhun || expHasZoned) && expHasZoned) {
-      expAvgPelanggan = Math.round(expAvgZ1 + expAvgZ2 + expAvgZ3);
     } else {
-      expAvgPelanggan = exportList.length > 0 ? Math.round(expTotalPelanggan / exportList.length) : 0;
+      expAvgPelanggan = expAvgResult.avgServed;
     }
-
-    const exportOpsObj =
-      activeOPS.id !== 'all'
-        ? activeOPS
-        : filterOPS !== 'all'
-        ? opsList.find(o => o.id === filterOPS) || activeOPS
-        : activeOPS;
     const isRhunExport =
       isRhun ||
       String(exportOpsObj?.id || '') === 'ops-pulau-rhun' ||
@@ -773,7 +776,9 @@ export const PengangkutanView: React.FC<Props> = ({
           { label: 'Total Berat Sampah', value: `${formatNumberID(expBeratSemua, 1)} Kg (${formatNumberID(expBeratSemua / 1000, 2)} Ton)` },
           {
             label: 'Rata-rata KK Terlayani',
-            value: (isRhun || expHasZoned) && filterZona === 'all' && expHasZoned
+            value: expAvgResult.isMultiOps
+              ? `${expAvgPelanggan} KK (${expAvgResult.perOps.map(r => `${r.opsName.replace(/^OPS\s+(Negeri\s+)?/i, '')}: ${r.avgServed}`).join(' + ')})`
+              : (isRhun || expHasZoned) && filterZona === 'all' && expHasZoned
               ? `${expAvgPelanggan} KK (Rata² Z1: ${Math.round(expAvgZ1)} + Z2: ${Math.round(expAvgZ2)} + Z3: ${Math.round(expAvgZ3)})`
               : `${expAvgPelanggan} KK / Rit`,
           },
@@ -1383,11 +1388,15 @@ export const PengangkutanView: React.FC<Props> = ({
                       <div className="text-[10px] text-emerald-300 font-normal mt-0.5">
                         Rata²: {formatNumberID(avgPelangganServed, 0)} KK
                       </div>
-                      {(isRhun || hasZonedData) && filterZona === 'all' && hasZonedData && (
+                      {avgServedResult.isMultiOps && filterZona === 'all' ? (
+                        <div className="text-[9px] text-emerald-300/80 font-normal">
+                          ({avgServedResult.perOps.map(r => `${r.opsName.replace(/^OPS\s+(Negeri\s+)?/i, '')}: ${r.avgServed}`).join(' + ')})
+                        </div>
+                      ) : (isRhun || hasZonedData) && filterZona === 'all' && hasZonedData ? (
                         <div className="text-[9px] text-emerald-300/80 font-normal">
                           (Z1:{Math.round(avgZ1)} + Z2:{Math.round(avgZ2)} + Z3:{Math.round(avgZ3)})
                         </div>
-                      )}
+                      ) : null}
                     </td>
                     {!isOuwActive && (
                     <>

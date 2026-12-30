@@ -5,7 +5,7 @@ import {
   TransaksiPengangkutan,
   KomposisiConfig,
 } from '../types/ops';
-import { formatNumberID, downloadCSV, MONTH_SHORT_ID, MONTH_NAMES_ID, parseYearMonthFromDate, getPengangkutanWeightsKg } from '../utils/format';
+import { formatNumberID, downloadCSV, MONTH_SHORT_ID, MONTH_NAMES_ID, parseYearMonthFromDate, getPengangkutanWeightsKg, calcCombinedAvgServed } from '../utils/format';
 import { downloadPDF } from '../utils/pdfExport';
 import {
   ModalExportPDFPeriode,
@@ -51,6 +51,7 @@ import { BtnCopyGrafik } from './BtnCopyGrafik';
 
 interface Props {
   activeOPS: OPSProfile;
+  opsList?: OPSProfile[];
   pelangganList: Pelanggan[];
   pengangkutanList: TransaksiPengangkutan[];
   komposisiConfig: KomposisiConfig;
@@ -60,6 +61,7 @@ interface Props {
 
 export const KomposisiView: React.FC<Props> = ({
   activeOPS,
+  opsList = [],
   pelangganList,
   pengangkutanList,
   komposisiConfig,
@@ -104,26 +106,10 @@ export const KomposisiView: React.FC<Props> = ({
       const totalKuningKg = hauls.reduce((s, it) => s + getPengangkutanWeightsKg(it).anorganikKg, 0);
       const totalSampah = hauls.reduce((s, it) => s + getPengangkutanWeightsKg(it).totalKg, 0);
 
-      const totalServed = hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0);
-
-      const isRhun =
-        String(activeOPS.id || '') === 'ops-pulau-rhun' ||
-        String(activeOPS.nama || '').toLowerCase().includes('rhun') ||
-        String(activeOPS.kode || '').toUpperCase().includes('PR') ||
-        String(activeOPS.wilayah || '').toLowerCase().includes('rhun');
-
-      const z1Hauls = hauls.filter(it => it.zona === 'Zona 1');
-      const z2Hauls = hauls.filter(it => it.zona === 'Zona 2');
-      const z3Hauls = hauls.filter(it => it.zona === 'Zona 3');
-      const hasZonedHauls = z1Hauls.length > 0 || z2Hauls.length > 0 || z3Hauls.length > 0;
-
-      let avgServed = hauls.length > 0 ? Math.round(totalServed / hauls.length) : 0;
-      if (isRhun && hasZonedHauls) {
-        const avgZ1 = z1Hauls.length > 0 ? z1Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z1Hauls.length : 0;
-        const avgZ2 = z2Hauls.length > 0 ? z2Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z2Hauls.length : 0;
-        const avgZ3 = z3Hauls.length > 0 ? z3Hauls.reduce((s, it) => s + (Number(it.pelangganTerlayani) || 0), 0) / z3Hauls.length : 0;
-        avgServed = Math.round(avgZ1 + avgZ2 + avgZ3);
-      }
+      // Rata-rata pelanggan terlayani:
+      // - Untuk gabungan semua OPS: jumlahkan rata-rata masing-masing OPS (Mahu + Ouw + Tanah Rata + Pulau Rhun)
+      // - Untuk Pulau Rhun (data berzona): jumlahkan Rata² Zona 1 + Rata² Zona 2 + Rata² Zona 3
+      const avgServed = calcCombinedAvgServed(hauls, opsList, activeOPS).avgServed;
 
       // Fractions of total waste
       const organikKg = (totalSampah * komposisiConfig.organikPct) / 100;
@@ -407,11 +393,20 @@ export const KomposisiView: React.FC<Props> = ({
       formatNumberID(r.lainKg, 1),
     ]);
 
+    const periodActiveMonths = periodRows.filter(r => r.totalSampah > 0);
+    const periodAvgServedOverall =
+      periodActiveMonths.length > 0
+        ? Math.round(
+            periodActiveMonths.reduce((s, r) => s + r.avgServed, 0) /
+              periodActiveMonths.length
+          )
+        : 0;
+
     const footRows = [
       [
         'TOTAL',
         activePelangganCount,
-        '-',
+        periodAvgServedOverall,
         formatNumberID(periodHijau, 1),
         formatNumberID(periodKuning, 1),
         formatNumberID(periodSampah, 1),
